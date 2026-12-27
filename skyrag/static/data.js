@@ -61,10 +61,13 @@ export const AIRLINES = { IGO: "IndiGo", AIC: "Air India", AXB: "Air India Expre
 const TICKET = { "6E": "IGO", AI: "AIC", IX: "AXB", SG: "SEJ", QP: "AKJ", EK: "UAE", QR: "QTR", EY: "ETD", SQ: "SIA", BA: "BAW", LH: "DLH", AF: "AFR", AA: "AAL", DL: "DAL", UA: "UAL" };
 export const airline = f => AIRLINES[f.cs.slice(0, 3)] || "";
 export function findFlight(text) {
-  let s = text.toUpperCase().replace(/[\s-]/g, ""); const m = s.match(/^([A-Z0-9]{2})(\d{1,4})$/); if (m && TICKET[m[1]]) s = TICKET[m[1]] + m[2];
+  let s = text.toUpperCase(); for (const [k, n] of Object.entries(AIRLINES).sort((a, b) => b[1].length - a[1].length)) if (s.startsWith(n.toUpperCase() + " ")) { s = k + s.slice(n.length); break; }
+  s = s.replace(/^FLIGHT /, "").replace(/[\s-]/g, ""); const m = s.match(/^([A-Z0-9]{2})(\d{1,4})$/); if (m && TICKET[m[1]]) s = TICKET[m[1]] + m[2];
   return traffic.flights.find(f => f.cs.toUpperCase() === s) || null;
 }
-export const near = (p, km) => traffic.flights.map(now).map(f => ({ ...f, km: distance(p, f) })).filter(f => f.km <= km).sort((a, b) => a.km - b.km);
+// Planes that are clearly too far away are skipped first, so this stays quick with thousands of planes.
+const maybe = (p, km) => { const reach = (km + 260 + clock.ahead * 16) / 111, wide = reach / Math.max(.05, Math.cos(p.lat * D)); return traffic.flights.filter(f => Math.abs(f.lat - p.lat) < reach && Math.abs((f.lon - p.lon + 540) % 360 - 180) < wide); };
+export const near = (p, km) => maybe(p, km).map(now).map(f => ({ ...f, km: distance(p, f) })).filter(f => f.km <= km).sort((a, b) => a.km - b.km);
 export const arriving = a => near(a, 300).filter(f => (Math.abs(turn(f.track, bearing(f, a))) < 50 || f.km < 25) && f.climb < -1 && f.alt < 1500 + f.km * 60 && f.speed > 40)
   .map(f => ({ ...f, eta: Math.round(f.km * 1000 / (f.speed * .75) / 60 + 3) })).sort((a, b) => a.eta - b.eta);
 export const leaving = a => near(a, 150).filter(f => f.climb > 1 && f.alt < 1500 + f.km * 110 && (f.km < 15 || Math.abs(turn(bearing(a, f), f.track)) < 70));
@@ -93,9 +96,4 @@ export async function searchGuide(q) {
   return guide.map((p, i) => ({ ...p, score: words.reduce((n, w) => n + (bags[i].has(w) ? weight(w) * (p.title.toLowerCase().includes(w) ? 1.5 : 1) : 0), 0) / total })).sort((a, b) => b.score - a.score);
 }
 
-/* Speech */
-export function speaker(onEnd = () => {}) {
-  const S = window.speechSynthesis;
-  return { say(text) { if (!S) return; S.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/\[\d+\]/g, "")), v = S.getVoices(); u.voice = v.find(x => x.lang === "en-IN") || v.find(x => x.lang.startsWith("en")) || null; u.onend = onEnd; S.speak(u); }, stop() { S?.cancel(); } };
-}
 export const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;

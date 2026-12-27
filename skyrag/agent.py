@@ -14,8 +14,8 @@ from langgraph.graph.message import add_messages
 import llm
 import rag
 import sources
+from details import details
 from places import AIRLINES, distance_km, find_airport, to_callsign
-from traffic import shape
 
 MAX_ROUNDS = 5
 
@@ -42,21 +42,6 @@ def brief(f):
         if name in f:
             out[{"km": "km_away", "eta_min": "lands_in_about_min", "why": "why"}[name]] = f[name]
     return out
-
-
-def details(traffic, f):
-    """Everything known about one plane. Used by the AI and by the page."""
-    route, path = sources.route(f), traffic.path(f)
-    result = {"flight": f, "aircraft": sources.aircraft(f), "route": route, "path": path, "path_shape": shape(path)}
-    if route:
-        left = distance_km(f["lat"], f["lon"], route["to"]["lat"], route["to"]["lon"])
-        done = distance_km(f["lat"], f["lon"], route["from"]["lat"], route["from"]["lon"])
-        total = distance_km(route["from"]["lat"], route["from"]["lon"], route["to"]["lat"], route["to"]["lon"])
-        # A route found by callsign can be wrong. If the plane is far from the line between the two airports, do not trust it.
-        result["route_fits"] = left + done < total * 1.35 + 300
-        result["km_left"], result["km_done"] = round(left), round(done)
-        result["minutes_left"] = round(left * 1000 / max(f["speed"], 120) / 60 + 8)
-    return result
 
 
 def make_tools(traffic, scene, here):

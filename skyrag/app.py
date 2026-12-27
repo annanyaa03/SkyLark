@@ -1,24 +1,24 @@
 """Web server. Start it with: python app.py"""
 import json
 import logging
+import os
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.middleware.gzip import GZipMiddleware
+from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-import agent
-import rag
 import sources
+from details import details
 from places import find_airport
 from traffic import Traffic
 
+os.chdir(Path(__file__).parent)
+HOSTED = bool(os.getenv("VERCEL"))   # on Vercel the project folder cannot be changed
 log = logging.getLogger("uvicorn.error")
 traffic = Traffic()
-app = FastAPI(title="SkyLark")
-app.add_middleware(GZipMiddleware, minimum_size=2000)
+app = FastAPI(title="SkyLark")   # no middleware here: with it, Vercel sends every picture and script through Python, which is slow
 
 
 class AskBody(BaseModel):
@@ -41,9 +41,15 @@ def ai_call(function, *values):
         raise HTTPException(503, "The AI did not answer. The reason is in the terminal.")
 
 
+def can_change():
+    if HOSTED:
+        raise HTTPException(400, "Documents can only be added or removed in the copy on your own computer.")
+
+
 @app.get("/api/flights")
-def flights():
+def flights(response: Response):
     traffic.refresh()
+    response.headers["Cache-Control"] = "public, max-age=0, s-maxage=60, stale-while-revalidate=300"   # on Vercel, visitors share one copy for a minute
     fields = ("id", "cs", "country", "lat", "lon", "alt", "speed", "track", "climb", "squawk", "t")
     return {"mode": traffic.mode, "taken_at": traffic.taken_at, "fields": fields, "flights": [[f[k] for k in fields] for f in traffic.flights.values()]}
 
@@ -53,7 +59,7 @@ def flight(key: str):
     f = traffic.get(key)
     if not f:
         raise HTTPException(404, "That plane is no longer on the map.")
-    return agent.details(traffic, f)
+    return details(traffic, f)
 
 
 @app.get("/api/weather/{code}")
@@ -66,23 +72,27 @@ def weather(code: str):
 
 @app.post("/api/ask")
 def ask(body: AskBody):
+    import agent   # the AI libraries are large, so they load with the first question and not with the map
     here = (body.lat, body.lon) if body.lat is not None and body.lon is not None else None
     return ai_call(agent.ask, traffic, body.question, here, body.selected)
 
 
 @app.get("/api/library")
 def library():
+    import rag
     file = Path("results.json")
     return {"documents": [{"name": d, "pages": len(rag.pages(d)), "fixed": d == "flight-guide.pdf"} for d in rag.documents()], "results": json.loads(file.read_text(encoding="utf-8")) if file.exists() else None}
 
 
 @app.post("/api/library/ask")
 def library_ask(body: LibraryBody):
+    import rag
     return ai_call(rag.answer, body.question)
 
 
 @app.get("/api/library/{name}/{page}")
 def library_page(name: str, page: int):
+    import rag
     if name not in rag.documents() or not 1 <= page <= len(rag.pages(name)):
         raise HTTPException(404, "That page is not in the library.")
     return {"text": rag.pages(name)[page - 1], "pages": len(rag.pages(name))}
@@ -90,6 +100,8 @@ def library_page(name: str, page: int):
 
 @app.post("/api/library/upload")
 def upload(file: UploadFile = File()):
+    can_change()
+    import rag
     data = file.file.read(15_000_001)
     if len(data) > 15_000_000:
         raise HTTPException(413, "The file is larger than 15 MB.")
@@ -104,6 +116,8 @@ def upload(file: UploadFile = File()):
 
 @app.post("/api/library/{name}/remove")
 def remove(name: str):
+    can_change()
+    import rag
     ai_call(rag.remove, name)
     return library()
 

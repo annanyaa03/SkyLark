@@ -8,12 +8,12 @@ A student project. Planes can be late, missing or wrong on the map. It is not fo
 
 Windows commands. On Mac or Linux, use `python3` in place of `py`.
 
-1. Install Python 3.11, 3.12 or 3.13 and open a terminal in the folder that holds `SkyRAG_v2.py`.
-2. Run `py SkyRAG_v2.py`. It creates or updates this folder and keeps your key, installs the libraries and runs the tests. If a `runwayrag` folder with your Gemini key is beside it, the key is copied from there.
+1. Install Python 3.11, 3.12 or 3.13 and open a terminal in the folder that holds `SkyLark.py`.
+2. Run `py SkyLark.py`. It creates or updates the `skyrag` folder, which keeps its old name, your key and your libraries. It then installs the libraries and runs the tests. If a `runwayrag` folder with your Gemini key is beside it, the key is copied from there.
 3. If there was no key to copy, open `.env` and paste in your own key from Google AI Studio. Never share this file.
-4. Run `py SkyRAG_v2.py start`, then open http://127.0.0.1:8000 in Chrome.
+4. Run `py SkyLark.py start`, then open http://127.0.0.1:8000 in Chrome.
 
-For the test scores on the Library page, run `py SkyRAG_v2.py evaluate`. It makes about 40 AI calls. Add `--pause 10` if you reach a usage limit.
+For the test scores on the Library page, run `py SkyLark.py evaluate`. It makes about 40 AI calls. Add `--pause 10` if you reach a usage limit.
 
 ## How it works
 
@@ -34,7 +34,7 @@ For the test scores on the Library page, run `py SkyRAG_v2.py evaluate`. It make
 | Weather | aviationweather.gov |
 | Airports | OurAirports |
 | Map | Natural Earth |
-| Font | Saira, under the SIL Open Font License |
+| Font | Barlow, under the SIL Open Font License |
 | Flight guide | Written for this project by `make_guide.py` |
 
 OpenSky allows 400 credits a day without an account, which is about three hours with a page open. A free account allows 4,000: put its client ID and secret in `.env`.
@@ -64,9 +64,25 @@ OpenSky allows 400 credits a day without an account, which is about three hours 
 5. Ask "Why do planes fly in circles?" and press the source number. Open it to see the sentence highlighted.
 6. Ask "How much luggage can I take?" on the Library page. It says that the documents do not cover it.
 
+## Voice mode
+
+Press **Speak** (or the V key on the Globe page) and talk. SkyLark answers aloud and then listens again. Say "stop" to finish.
+
+These orders work at once, without the AI: "zoom in", "zoom out", "show Delhi", "show IndiGo 2341", "follow this plane", "stop following", "look ahead 30 minutes", "back to now", "show all planes" and "close".
+
+Speech needs Chrome or Edge, a microphone and the internet. The browser may send the audio to its maker to turn it into text. In Chrome, that is Google.
+
 ## Known limits
 
 - Free receivers do not cover oceans and some regions, so planes are missing there.
 - Planes do not broadcast where they are going. Routes are found by callsign and can be missing or old.
 - Arrivals and departures are worked out from height and direction, so they are likely, not certain.
 - Test answers are marked by key words. Check a few in `results_detail.json` by hand.
+
+## Putting it on Vercel
+
+Set the Root Directory to `skyrag` and add `GOOGLE_API_KEY` under Environment Variables. Vercel has some limits that your own computer does not:
+
+- OpenSky may block cloud hosts such as Vercel. The website then plays the recording in `data/last_traffic.json` and says "Recording". Run the website on your own computer before you push, so that the recording is recent.
+- Documents can only be added or removed on your own computer.
+- The first question after a quiet period is slower, because the AI libraries have to load.

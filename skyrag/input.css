@@ -3,11 +3,14 @@
 @source "./static/*.js";
 
 /* A night flight: dark sea, city lights, cockpit cyan for controls and magenta for the active route.
-   Saira is drawn like the lettering on instrument panels. Edit here, then rebuild styles.css. */
-@font-face{font-family:Saira;src:url(fonts/saira.woff2) format("woff2");font-weight:100 900;font-stretch:50% 125%;font-display:swap}
+   Barlow is based on road signs and number plates, so it reads like airport signage. Edit here, then rebuild styles.css. */
+@font-face{font-family:Barlow;src:url(fonts/barlow-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Barlow;src:url(fonts/barlow-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:Barlow;src:url(fonts/barlow-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Barlow;src:url(fonts/barlow-700.woff2) format("woff2");font-weight:700;font-display:swap}
 @theme{
-  --font-sans:Saira,"Segoe UI",sans-serif;
-  --font-mono:Saira,"Segoe UI",sans-serif;
+  --font-sans:Barlow,"Segoe UI",sans-serif;
+  --font-mono:Barlow,"Segoe UI",sans-serif;
   --color-ground:#0c161d;
   --color-panel:#111f28;
   --color-ink:#e9f1f3;
@@ -24,9 +27,9 @@
 }
 @layer base{
   html{color-scheme:dark;scroll-padding-top:5rem}
-  body{@apply bg-ground font-sans text-ink antialiased;font-variant-numeric:tabular-nums;font-size:17px;overflow-x:clip}
-  h1,h2,h3{@apply font-semibold text-balance;font-stretch:112%}
-  b,strong{font-weight:650}
+  body{@apply bg-ground font-sans text-ink antialiased;font-variant-numeric:tabular-nums;font-size:18px;overflow-x:clip}
+  h1,h2,h3{@apply font-semibold text-balance uppercase tracking-[.01em]}
+  b,strong{font-weight:600}
   ::selection{background:var(--color-chart);color:var(--color-ground)}
   button,summary,select,input[type=range],input[type=checkbox]{cursor:pointer}
   button:disabled{cursor:not-allowed;opacity:.45}
@@ -34,15 +37,20 @@
   [hidden]{display:none!important}
 }
 @layer components{
-  .btn{@apply inline-flex min-h-11 items-center justify-center rounded-[3px] bg-chart px-5 font-semibold text-ground transition-[background-color,transform] duration-200 hover:bg-deep active:scale-[.97]}
-  .btn-line{@apply inline-flex min-h-11 items-center justify-center rounded-[3px] border border-chart/60 bg-transparent px-5 font-semibold text-chart transition-[background-color,transform] duration-200 hover:bg-water active:scale-[.97]}
-  .nav-link{@apply flex h-16 max-sm:h-11 items-center border-b-[3px] border-transparent pt-[3px] text-base text-muted transition-colors duration-200 max-sm:text-sm hover:text-chart}
+  .btn{@apply inline-flex min-h-11 items-center justify-center rounded-[3px] bg-chart px-5 font-semibold uppercase tracking-[.03em] text-ground transition-[background-color,transform] duration-200 hover:bg-deep active:scale-[.97]}
+  .btn-line{@apply inline-flex min-h-11 items-center justify-center rounded-[3px] border border-chart/60 bg-transparent px-5 font-semibold uppercase tracking-[.03em] text-chart transition-[background-color,transform] duration-200 hover:bg-water active:scale-[.97]}
+  .nav-link{@apply flex h-16 max-sm:h-11 items-center border-b-[3px] border-transparent pt-[3px] text-base font-medium uppercase tracking-[.04em] text-muted transition-colors duration-200 max-sm:text-sm hover:text-chart}
   .nav-link[aria-current]{@apply border-chart font-semibold text-chart}
   .wrap{@apply mx-auto w-full max-w-[1240px] px-5 md:px-8}
   .link{@apply font-semibold text-chart underline decoration-chart/40 decoration-1 underline-offset-4 transition-colors duration-200 hover:decoration-chart}
   .field{@apply rounded-[3px] border border-chart/45 bg-ground text-ink transition-colors duration-200 placeholder:text-muted hover:border-chart focus:border-chart}
   input[type=range]{accent-color:var(--color-chart);height:28px}
 }
+/* Capitals: everything on the landing page; elsewhere headings, menu, buttons and labels. Answers and documents stay in normal letters. */
+body.caps{text-transform:uppercase;letter-spacing:.012em}
+body.caps input{text-transform:none}
+body.caps input::placeholder{text-transform:uppercase}
+.label{@apply text-[15px] font-medium uppercase tracking-[.04em]}
 /* Movement answers what the visitor does: pages cross-fade, the plane panel slides in, new answers settle into place. */
 @view-transition{navigation:auto}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}

@@ -12,7 +12,9 @@ from places import airline_of, bearing, distance_km, move, total_turn, turn
 
 URL = "https://opensky-network.org/api"
 TOKEN_URL = "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token"
-SAVED = "last_traffic.json"
+HOSTED = bool(os.getenv("VERCEL"))
+SAVED = "/tmp/last_traffic.json" if HOSTED else "data/last_traffic.json"
+RECORDING = "data/last_traffic.json"   # real traffic from your own computer, used online when OpenSky blocks the host
 REFRESH_S = 120        # one refresh of the whole world costs 4 of the 400 free credits a day
 SAVED_LOOP_S = 600
 
@@ -37,7 +39,7 @@ class Traffic:
         return {"Authorization": f"Bearer {self.token}"}
 
     def _download(self):
-        reply = httpx.get(f"{URL}/states/all", headers=self._headers(), timeout=25)
+        reply = httpx.get(f"{URL}/states/all", headers=self._headers(), timeout=httpx.Timeout(12 if HOSTED else 25, connect=3 if HOSTED else 10))
         if reply.status_code == 429:
             self.wait_until = time.time() + min(3600, int(reply.headers.get("X-Rate-Limit-Retry-After-Seconds", 600)))
         reply.raise_for_status()
@@ -54,6 +56,12 @@ class Traffic:
     def _load(self, flights, mode, taken_at):
         self.flights, self.mode, self.taken_at, self.loaded_at = {f["id"]: f for f in flights}, mode, taken_at, time.time()
 
+    def _save(self, flights, now):
+        try:
+            Path(SAVED).write_text(json.dumps({"time": now, "flights": flights}), encoding="utf-8")
+        except OSError as e:
+            print("The traffic could not be saved:", e)
+
     def refresh(self):
         """Called when a page asks for planes, so nothing is spent while nobody is looking."""
         with self.lock:
@@ -64,17 +72,18 @@ class Traffic:
                 try:
                     flights = self._download()
                     self._load(flights, "live", now)
-                    Path(SAVED).write_text(json.dumps({"time": now, "flights": flights}), encoding="utf-8")
+                    self._save(flights, now)
                     return
                 except Exception as e:
                     print("Live traffic is not available:", e)
-                    self.wait_until = max(self.wait_until, now + 120)
+                    self.wait_until = max(self.wait_until, now + (900 if HOSTED else 120))
             if self.mode == "live" and now - self.loaded_at < 600:
                 return
             if self.mode == "saved" and now - self.loaded_at < SAVED_LOOP_S:
                 return
             try:   # real traffic saved the last time it worked, played back from the same moment
-                old = json.loads(Path(SAVED).read_text(encoding="utf-8"))
+                file = Path(SAVED) if Path(SAVED).exists() else Path(RECORDING)
+                old = json.loads(file.read_text(encoding="utf-8"))
                 self._load([{**f, "t": now - max(0, min(60, old["time"] - f["t"]))} for f in old["flights"]], "saved", old["time"])
             except Exception:
                 self._load(sample.snapshot(now), "simulated", now)

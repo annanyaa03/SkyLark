@@ -8,23 +8,36 @@
 <meta name="theme-color" content="#0c161d">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="styles.css">
+<link rel="modulepreload" href="three.module.min.js">
+<link rel="modulepreload" href="three.core.min.js">
+<link rel="modulepreload" href="globe.js">
+<link rel="modulepreload" href="data.js">
+<link rel="modulepreload" href="config.js">
+<link rel="modulepreload" href="voice.js">
+<link rel="modulepreload" href="assistant.js">
+<link rel="modulepreload" href="globe-page.js">
+<link rel="preload" as="fetch" crossorigin href="world.json">
+<link rel="preload" as="fetch" crossorigin href="airports.json">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/barlow-400.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/barlow-600.woff2">
 </head>
 <body>
 <header class="border-b border-line bg-ground">
   <div class="flex items-center justify-between gap-4 px-5 md:px-8">
-    <a href="index.html" class="flex h-16 items-center text-xl font-bold tracking-wide">SkyLark</a>
+    <a href="index.html" class="flex h-16 items-center text-2xl font-bold uppercase tracking-[.04em]">SkyLark</a>
     <nav aria-label="Main" class="flex gap-5 sm:gap-8"><a class="nav-link" href="globe.html" aria-current=page>Globe</a><a class="nav-link" href="airport.html">Airports</a><a class="nav-link" href="library.html">Library</a></nav>
   </div>
 </header>
 <main class="grid bg-ground lg:h-[calc(100dvh-65px)] lg:min-h-[600px] grid-cols-[minmax(0,1fr)] lg:grid-cols-[390px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
 <h1 class="sr-only">Globe</h1>
 <aside class="flex min-h-0 flex-col border-line bg-panel max-lg:order-2 max-lg:border-t lg:border-r">
-  <form id="ask" class="border-b border-line px-6 py-5"><label for="q" class="font-bold">Ask, or type a flight or airport</label>
-    <div class="mt-2 flex gap-2"><input id="q" autocomplete="off" maxlength="300" placeholder="Flight, city or question" class="min-h-12 min-w-0 flex-1 field px-3"><button type="button" id="mic" class="btn-line w-12 px-0" aria-label="Speak your question"><svg viewBox="0 0 20 20" class="size-5" aria-hidden="true"><path d="M10 2a2.6 2.6 0 0 0-2.600 2.600v5a2.600 2.600 0 0 0 5.200 0v-5A2.600 2.600 0 0 0 10 2zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><button id="send" class="btn px-4">Ask</button></div>
-    <div class="mt-3 flex flex-wrap gap-x-5 text-[15px]"><button type="button" id="here" class="link min-h-8 font-normal!">Use my location</button><label class="flex min-h-8 items-center gap-2"><input id="voice" type="checkbox" class="size-4 accent-chart">Read answers aloud</label></div>
+  <form id="ask" class="border-b border-line px-6 py-5"><label for="q" class="label text-muted">Ask, or type a flight or airport</label>
+    <div class="mt-2 flex gap-2"><input id="q" autocomplete="off" maxlength="300" placeholder="Flight, city or question" class="min-h-12 min-w-0 flex-1 field px-3"><button id="send" class="btn px-4">Ask</button></div>
+    <button id="mic" type="button" class="btn-line mt-3 min-h-12 w-full"><svg viewBox="0 0 20 20" class="mr-2 size-5" aria-hidden="true"><path d="M10 2a2.6 2.6 0 0 0-2.6 2.6v5a2.6 2.6 0 0 0 5.200 0v-5A2.600 2.600 0 0 0 10 2zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Speak</span></button><canvas id="wave" class="mt-2 h-14 w-full" aria-hidden="true" hidden></canvas>
+    <div class="mt-3 flex flex-wrap gap-x-5 text-[15px]"><button type="button" id="here" class="link min-h-8 font-normal!">Use my location</button><label class="flex min-h-8 items-center gap-2"><input id="voice" type="checkbox" class="size-4 accent-chart">Read typed answers aloud</label></div>
     <p id="say" class="text-[15px] text-muted empty:hidden" role="status"></p>
   </form>
-  <div id="log" tabindex="0" aria-label="Answers" class="min-h-0 flex-1 overflow-y-auto px-6 pb-6"></div>
+  <div id="log" tabindex="0" aria-label="Answers" class="min-h-0 flex-1 overflow-y-auto px-6 pb-6"><p class="label pt-5 pb-1 text-muted">Try one of these</p><button data-ask="Which planes are landing in Mumbai?" class="block w-full border-b border-line py-3 text-left font-semibold text-chart transition-[padding,color] duration-200 hover:pl-2">Which planes are landing in Mumbai?</button><button data-ask="Is anything unusual happening?" class="block w-full border-b border-line py-3 text-left font-semibold text-chart transition-[padding,color] duration-200 hover:pl-2">Is anything unusual happening?</button><button data-ask="How many IndiGo planes are flying?" class="block w-full border-b border-line py-3 text-left font-semibold text-chart transition-[padding,color] duration-200 hover:pl-2">How many IndiGo planes are flying?</button><button data-ask="Why do planes fly in circles?" class="block w-full border-b border-line py-3 text-left font-semibold text-chart transition-[padding,color] duration-200 hover:pl-2">Why do planes fly in circles?</button><button data-ask="Which planes are above me?" class="block w-full border-b border-line py-3 text-left font-semibold text-chart transition-[padding,color] duration-200 hover:pl-2">Which planes are above me?</button></div>
 </aside>
 <div class="relative h-[62vh] min-h-[420px] overflow-hidden lg:h-auto lg:min-h-0">
   <div id="globe" class="loading absolute inset-0"></div>

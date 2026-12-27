@@ -1,6 +1,7 @@
 """Retrieval-Augmented Generation over the PDFs in data/documents: load, split, embed, search, answer with sources."""
 import os
 import re
+import shutil
 import threading
 from functools import lru_cache
 from pathlib import Path
@@ -14,7 +15,7 @@ from pypdf import PdfReader
 import llm
 
 FOLDER = Path("data/documents")
-DB_FOLDER = "chroma_db"
+DB_FOLDER = "/tmp/chroma_db" if os.getenv("VERCEL") else "chroma_db"   # Vercel can only write in /tmp
 MAX_PAGES = 150
 lock = threading.RLock()
 
@@ -61,6 +62,8 @@ def chunks(name):
 @lru_cache
 def store():
     """Open the vector database and bring it up to date: new files are embedded, deleted files are removed."""
+    if DB_FOLDER != "chroma_db" and Path("chroma_db").exists() and not Path(DB_FOLDER).exists():
+        shutil.copytree("chroma_db", DB_FOLDER)   # start from the vectors made on your computer, so nothing is embedded again
     name = "documents-" + re.sub(r"[^a-z0-9]+", "-", os.getenv("EMBEDDING_MODEL", "default").lower())[:40].strip("-")
     database = Chroma(name, embedding_function=llm.embeddings(), persist_directory=DB_FOLDER, collection_metadata={"hnsw:space": "cosine"})
     saved = database.get(include=["documents"])

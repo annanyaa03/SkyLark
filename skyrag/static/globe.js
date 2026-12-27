@@ -17,25 +17,29 @@ function paint(world, size) { // land and water as one flat picture
   g.fill("evenodd"); return c;
 }
 function lines(sets, color, r) {
-  const p = []; sets.forEach(s => { for (let i = 0; i + 3 < s.length; i += 2) { if (Math.abs(s[i]) > 179.9 && Math.abs(s[i + 2]) > 179.9) continue; const a = vec(s[i + 1], s[i], r), b = vec(s[i + 3], s[i + 2], r); p.push(a.x, a.y, a.z, b.x, b.y, b.z); } });
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color }));
+  const p = new Float32Array(sets.reduce((n, s) => n + s.length * 3, 0)); let n = 0;
+  const put = (lon, lat) => { const c = Math.cos(lat * D) * r; p[n++] = c * Math.sin(lon * D); p[n++] = Math.sin(lat * D) * r; p[n++] = c * Math.cos(lon * D); };
+  sets.forEach(s => { for (let i = 0; i + 3 < s.length; i += 2) { if (Math.abs(s[i]) > 179.9 && Math.abs(s[i + 2]) > 179.9) continue; put(s[i], s[i + 1]); put(s[i + 2], s[i + 3]); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p.subarray(0, n), 3)); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color }));
 }
 
 export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}, spin = false, center = () => [.5, .5], lat = 20, lon = 78, km = 12000 } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.domElement.className = "absolute inset-0 size-full"; renderer.domElement.style.touchAction = "none";
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1)); renderer.domElement.className = "absolute inset-0 size-full"; renderer.domElement.style.touchAction = "none";
   const over = document.createElement("canvas"); over.className = "pointer-events-none absolute inset-0 size-full"; box.append(renderer.domElement, over);
   const g = over.getContext("2d"), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, .5, 2000);
-  const world = await (await fetch("world.json")).json();
+  const world = await (await fetch("world.json")).json(), rest = () => new Promise(r => setTimeout(r));   // rest: let the page react between the heavy steps
+  await rest();
 
-  const texture = new THREE.CanvasTexture(paint(world, Math.min(8192, renderer.capabilities.maxTextureSize))); texture.anisotropy = 8; texture.generateMipmaps = true;
+  const texture = new THREE.CanvasTexture(paint(world, Math.min(4096, renderer.capabilities.maxTextureSize))); texture.anisotropy = 4; texture.generateMipmaps = true; await rest();
   const surface = new THREE.ShaderMaterial({
     uniforms: { map: { value: texture }, sun: { value: sun() }, night: { value: 1 }, eye: { value: new THREE.Vector3() } },
     vertexShader: "varying vec2 u; varying vec3 n, w; void main(){ u = uv; w = (modelMatrix * vec4(position, 1.)).xyz; n = normalize(w); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: "uniform sampler2D map; uniform vec3 sun; uniform float night; uniform vec3 eye; varying vec2 u; varying vec3 n, w; void main(){ float d = smoothstep(-.12, .1, dot(normalize(n), sun)); vec3 c = texture2D(map, u).rgb; vec3 v = normalize(eye - w); float rim = pow(1. - max(0., dot(normalize(n), v)), 3.2); gl_FragColor = vec4(mix(c * mix(vec3(1.), vec3(.50, .54, .62), night), c, d) + vec3(.16, .36, .44) * rim * .55, 1.); }",
   });
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 160, 100), surface); ball.rotation.y = -Math.PI / 2; scene.add(ball);
-  const coast = lines(world.land.flat(), "#54727f", R * 1.0006), border = lines(world.borders, "#344f5c", R * 1.0006); scene.add(border, coast);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 80), surface); ball.rotation.y = -Math.PI / 2; scene.add(ball);
+  const coast = lines(world.land.flat(), "#54727f", R * 1.0006); await rest(); const border = lines(world.borders, "#344f5c", R * 1.0006); scene.add(border, coast); await rest();
+  const big = airports.filter(a => a.large).map(a => ({ a, v: vec(a.lat, a.lon) }));
 
   // City lights: every airport glows on the night side
   const glow = new THREE.BufferGeometry(); glow.setAttribute("position", new THREE.Float32BufferAttribute(airports.flatMap(a => vec(a.lat, a.lon, R * 1.0008).toArray()), 3)); glow.setAttribute("big", new THREE.Float32BufferAttribute(airports.map(a => a.large), 1));
@@ -59,19 +63,21 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
       }`,
     fragmentShader: "varying vec3 c; void main(){ gl_FragColor = vec4(c, 1.); }",
   });
-  let planes = null, blend = 1, follow = false, flights = [], lit = null, chosen = null, route = null, path = [], hover = null, mark = null, opts = { night: true, airports: true };
+  let planes = null, blend = 1, follow = false, flights = [], lit = null, chosen = null, unit = new Float32Array(0), route = null, path = [], hover = null, mark = null, opts = { night: true, airports: true };
 
+  let stirred = 0; const stir = () => stirred = performance.now();   // something changed, so draw at full speed for a moment
   function setFlights(list) {
     const old = new Map(flights.map(f => [f.id, f])), from = new Float32Array(list.length * 3);
     list.forEach((f, i) => { const n = nowAt(old.get(f.id) || f); from.set(vec(n.lat, n.lon, 1).toArray(), i * 3); }); blend = old.size && !still ? 0 : 1;
-    flights = list; if (planes) { scene.remove(planes); planes.geometry.dispose(); }
+    unit = new Float32Array(list.length * 3); list.forEach((f, i) => { const c = Math.cos(f.lat * D); unit[i * 3] = c * Math.sin(f.lon * D); unit[i * 3 + 1] = Math.sin(f.lat * D); unit[i * 3 + 2] = c * Math.cos(f.lon * D); });
+    flights = list; stir(); if (planes) { scene.remove(planes); planes.geometry.dispose(); }
     const geo = new THREE.InstancedBufferGeometry(); geo.index = shape.index; geo.setAttribute("position", shape.attributes.position); geo.instanceCount = list.length;
     const a = new Float32Array(list.length * 4); list.forEach((f, i) => a.set([f.lat * D, f.lon * D, f.track * D, f.speed / 6371000], i * 4));
     geo.setAttribute("a", new THREE.InstancedBufferAttribute(a, 4)); geo.setAttribute("b", new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
     geo.setAttribute("from", new THREE.InstancedBufferAttribute(from, 3)); planes = new THREE.Mesh(geo, material); planes.frustumCulled = false; scene.add(planes); colour();
   }
   function colour() {
-    if (!planes) return; const b = planes.geometry.attributes.b;
+    stir(); if (!planes) return; const b = planes.geometry.attributes.b;
     flights.forEach((f, i) => b.array.set([f.t - start, f.id === chosen ? 2 : lit?.has(f.id) ? (CODES[f.squawk] ? 3 : 1) : lit || chosen ? -1 : CODES[f.squawk] ? 3 : 0], i * 2)); b.needsUpdate = true;
   }
 
@@ -88,8 +94,11 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
   function screen(v) { if (v.dot(camera.position) < R * R * .999) return null; p3.copy(v).project(camera); return [(p3.x + 1) / 2 * W, (1 - p3.y) / 2 * H]; }
   const spot = f => { const n = nowAt(f); return screen(vec(n.lat, n.lon, R * 1.0025)); };
   function nearest(x, y, reach = 16) {
-    let best = null, d = reach; for (const f of flights) { const s = spot(f); if (!s) continue; const k = Math.hypot(s[0] - x, s[1] - y) - (lit?.has(f.id) ? 4 : 0); if (k < d) { d = k; best = f; } } if (best) return { flight: best };
-    if (opts.airports && view.km < 7000) for (const a of airports) { if (!a.large) continue; const s = screen(vec(a.lat, a.lon)); if (s && Math.hypot(s[0] - x, s[1] - y) < 12) return { airport: a }; } return null;
+    // The point of the globe under the pointer. Planes far from it are skipped without working out their position.
+    const o = camera.position, dir = p3.set(x / W * 2 - 1, 1 - y / H * 2, .5).unproject(camera).sub(o).normalize().clone(), b = o.dot(dir), root = b * b - o.lengthSq() + R * R, at = dir.multiplyScalar(-b - Math.sqrt(Math.max(0, root))).add(o).normalize();
+    const far = Math.cos(Math.min(3, (300 + time.ahead * 16 + view.km * .14) / 6371));
+    let best = null, d = reach; for (let i = 0; i < flights.length; i++) { if (at.x * unit[i * 3] + at.y * unit[i * 3 + 1] + at.z * unit[i * 3 + 2] < far) continue; const f = flights[i], s = spot(f); if (!s) continue; const k = Math.hypot(s[0] - x, s[1] - y) - (lit?.has(f.id) ? 4 : 0); if (k < d) { d = k; best = f; } } if (best) return { flight: best };
+    if (opts.airports && view.km < 7000) for (const { a, v } of big) { const s = screen(v); if (s && Math.hypot(s[0] - x, s[1] - y) < 12) return { airport: a }; } return null;
   }
 
   /* Mouse, touch and keyboard */
@@ -97,7 +106,7 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
   const el = renderer.domElement; el.tabIndex = 0; el.setAttribute("role", "application"); el.setAttribute("aria-label", "Globe with planes. Arrow keys turn it, plus and minus zoom.");
   el.addEventListener("pointerdown", e => { el.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; gap = 0; touched = true; hop = null; push = [0, 0]; follow = false; });
   el.addEventListener("pointermove", e => {
-    const r = el.getBoundingClientRect(); pointer = [e.clientX - r.left, e.clientY - r.top]; const last = fingers.get(e.pointerId); if (!last) return;
+    stir(); const r = el.getBoundingClientRect(); pointer = [e.clientX - r.left, e.clientY - r.top]; const last = fingers.get(e.pointerId); if (!last) return;
     const dx = e.clientX - last[0], dy = e.clientY - last[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
     if (fingers.size === 2) { const [a, b] = [...fingers.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) aim({ km: goal.km * gap / n }); gap = n; return; }
     const k = Math.min(.35, view.km / 6371 / H * 34); const x = dx * k / Math.max(.25, Math.cos(view.lat * D)); aim({ lat: goal.lat + dy * k }); goal.lon -= x; push = [dy * k * .6 + push[0] * .4, -x * .6 + push[1] * .4]; pushed = performance.now();
@@ -119,8 +128,8 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
     g.stroke(); g.setLineDash([]);
   }
   function label(s, text, sub, color = INK, dy = 0) {
-    g.font = "700 14px Saira, sans-serif"; g.lineJoin = "round"; g.lineWidth = 5; g.strokeStyle = PAPER; const right = s[0] > W - 150; g.textAlign = right ? "right" : "left"; const x = s[0] + (right ? -16 : 16), y = s[1] + 4 + dy;
-    g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y); if (sub) { g.font = "13px Saira, sans-serif"; g.strokeText(sub, x, y + 17); g.fillStyle = "#9db1ba"; g.fillText(sub, x, y + 17); }
+    g.font = "700 14px Barlow, sans-serif"; g.lineJoin = "round"; g.lineWidth = 5; g.strokeStyle = PAPER; const right = s[0] > W - 150; g.textAlign = right ? "right" : "left"; const x = s[0] + (right ? -16 : 16), y = s[1] + 4 + dy;
+    g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y); if (sub) { g.font = "13px Barlow, sans-serif"; g.strokeText(sub, x, y + 17); g.fillStyle = "#9db1ba"; g.fillText(sub, x, y + 17); }
   }
   function town(a, big) {
     const s = screen(vec(a.lat, a.lon)); if (!s) return null; g.fillStyle = PAPER; g.strokeStyle = big ? COURSE : "#9db1ba"; g.lineWidth = big ? 2.2 : 1.4; g.beginPath(); g.arc(s[0], s[1], big ? 5 : 3.2, 0, 7); g.fill(); g.stroke(); return s;
@@ -129,10 +138,10 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
   function draw() {
     g.clearRect(0, 0, W, H); used = [];
     if (opts.airports && view.km < 7000) {
-      let n = 0; for (const a of airports) {
-        if (!a.large || n > 90 || (chosen && route && (a.iata === route.from.iata || a.iata === route.to.iata))) continue; const s = screen(vec(a.lat, a.lon)); if (!s || s[0] < 0 || s[1] < 0 || s[0] > W || s[1] > H) continue;
+      let n = 0; for (const { a, v } of big) {
+        if (n > 90 || (chosen && route && (a.iata === route.from.iata || a.iata === route.to.iata))) continue; const s = screen(v); if (!s || s[0] < 0 || s[1] < 0 || s[0] > W || s[1] > H) continue;
         const room = view.km < 900 ? 34 : 56; if (used.some(u => Math.hypot(u[0] - s[0], u[1] - s[1]) < room)) continue; used.push(s); n++; town(a, false);
-        if (view.km < 4500) { g.font = "13px Saira, sans-serif"; g.textAlign = "center"; g.lineWidth = 3.5; g.strokeStyle = PAPER; g.strokeText(a.iata, s[0], s[1] + 17); g.fillStyle = "#9db1ba"; g.fillText(a.iata, s[0], s[1] + 17); }
+        if (view.km < 4500) { g.font = "13px Barlow, sans-serif"; g.textAlign = "center"; g.lineWidth = 3.5; g.strokeStyle = PAPER; g.strokeText(a.iata, s[0], s[1] + 17); g.fillStyle = "#9db1ba"; g.fillText(a.iata, s[0], s[1] + 17); }
       }
     }
     const f = chosen && flights.find(x => x.id === chosen);
@@ -147,9 +156,14 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
     if (hover?.airport) { const s = screen(vec(hover.airport.lat, hover.airport.lon)); if (s) { town(hover.airport, true); label(s, hover.airport.city || hover.airport.iata, hover.airport.name); } }
   }
 
-  let last = 0, looked = 0, alive = true, ahead = 0;
+  let last = 0, looked = 0, alive = true, ahead = 0, seen = true, slow = 0, count = 0;
+  const eyes = new IntersectionObserver(e => seen = e[0].isIntersecting); eyes.observe(box);
   function frame(t) {
-    if (!alive) return; const dt = Math.min(.1, (t - last) / 1000); last = t; if (spin && !touched && !still) goal.lon += dt * 2.2;
+    if (!alive) return; if (!seen && !box.classList.contains("loading")) { last = t; requestAnimationFrame(frame); return; }   // scrolled out of view
+    const moving = (spin && !touched && !still) || fingers.size || push[0] || push[1] || hop || blend < 1 || Math.abs(goal.lat - view.lat) + Math.abs(goal.lon - view.lon) > view.km * 2e-6 || Math.abs(goal.km / view.km - 1) > .001 || Math.abs(time.ahead * 60 - ahead) > 1 || t - stirred < 400;
+    if (!moving && t - last < 80) { requestAnimationFrame(frame); return; }   // nothing is moving much: save the graphics card and the battery
+    if (moving && t - last < 200) { slow += t - last; if (++count === 24) { const pr = renderer.getPixelRatio(); if (slow / count > 26 && pr > .8) { renderer.setPixelRatio(Math.max(.8, pr * .8)); size(); } slow = count = 0; } }   // a slow computer gets a slightly softer picture instead of a jerky one
+    const dt = Math.min(.1, (t - last) / 1000); last = t; if (spin && !touched && !still) goal.lon += dt * 2.2;
     if (!fingers.size && (push[0] || push[1])) { aim({ lat: goal.lat + push[0] }); goal.lon += push[1]; const slow = Math.exp(-dt * 3.4); push = push.map(v => Math.abs(v * slow) < 1e-4 ? 0 : v * slow); }
     if (follow && chosen) { const f = flights.find(x => x.id === chosen); if (f) { const n = nowAt(f); aim({ lat: n.lat, lon: n.lon }); } }
     if (blend < 1) blend = Math.min(1, blend + dt / 2.5); material.uniforms.blend.value = blend * blend * (3 - 2 * blend); ahead += (time.ahead * 60 - ahead) * (still ? 1 : 1 - Math.exp(-dt * 9)); material.uniforms.ahead.value = ahead;
@@ -161,7 +175,7 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
     camera.position.copy(vec(view.lat, view.lon, R + view.km * KM)); camera.near = Math.max(.05, view.km * KM * .3); camera.far = R * 2 + view.km * KM + 50; camera.updateProjectionMatrix(); camera.lookAt(0, 0, 0);
     material.uniforms.now.value = Date.now() / 1000 - start; material.uniforms.px.value = 2 * Math.tan(16 * D) / H; material.uniforms.size.value = Math.max(4.6, Math.min(13, 15 - Math.log(view.km / 300) * 2.7));
     border.visible = view.km < 14000; if (pointer && !fingers.size && t - looked > 90) { looked = t; hover = nearest(...pointer); el.style.cursor = hover ? "pointer" : "grab"; }
-    surface.uniforms.eye.value.copy(camera.position); lights.material.uniforms.scale.value = Math.min(2, devicePixelRatio || 1) * Math.max(.5, Math.min(1.3, 3600 / view.km)); renderer.render(scene, camera); if (box.classList.contains("loading")) box.classList.remove("loading"); draw(); requestAnimationFrame(frame);
+    surface.uniforms.eye.value.copy(camera.position); lights.material.uniforms.scale.value = renderer.getPixelRatio() * Math.max(.5, Math.min(1.3, 3600 / view.km)); renderer.render(scene, camera); if (box.classList.contains("loading")) box.classList.remove("loading"); draw(); requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   const clock = setInterval(() => surface.uniforms.sun.value = sun(), 60000);
@@ -173,8 +187,8 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
     fly(o) {
       touched = true; push = [0, 0]; follow = false; aim(o); const a = Math.hypot(goal.lat - view.lat, (goal.lon - view.lon) * Math.cos(view.lat * D)); if (still) return;
       hop = { t: 0, lat: view.lat, lon: view.lon, km: view.km, time: Math.min(2.6, .9 + a / 45), rise: Math.max(0, Math.min(9000, a * 95) - Math.max(view.km, goal.km)) };
-    }, follow(on) { follow = on; hop = null; }, zoom(k) { touched = true; hop = null; aim({ km: goal.km * k }); }, mark(m) { mark = m; },
-    options(o) { Object.assign(opts, o); surface.uniforms.night.value = opts.night ? 1 : 0; },
-    destroy() { alive = false; clearInterval(clock); ro.disconnect(); renderer.dispose(); },
+    }, follow(on) { follow = on; hop = null; }, zoom(k) { touched = true; hop = null; aim({ km: goal.km * k }); }, mark(m) { mark = m; stir(); },
+    options(o) { stir(); Object.assign(opts, o); surface.uniforms.night.value = opts.night ? 1 : 0; },
+    destroy() { alive = false; clearInterval(clock); ro.disconnect(); eyes.disconnect(); renderer.dispose(); },
   };
 }
