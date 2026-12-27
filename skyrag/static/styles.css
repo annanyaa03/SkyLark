@@ -249,6 +249,12 @@
   .top-4 {
     top: calc(var(--spacing) * 4);
   }
+  .top-16 {
+    top: calc(var(--spacing) * 16);
+  }
+  .top-\[196px\] {
+    top: 196px;
+  }
   .right-5 {
     right: calc(var(--spacing) * 5);
   }
@@ -261,11 +267,14 @@
   .bottom-16 {
     bottom: calc(var(--spacing) * 16);
   }
+  .left-1\/2 {
+    left: calc(1 / 2 * 100%);
+  }
   .left-4 {
     left: calc(var(--spacing) * 4);
   }
-  .left-6 {
-    left: calc(var(--spacing) * 6);
+  .left-5 {
+    left: calc(var(--spacing) * 5);
   }
   .mx-0\.5 {
     margin-inline: calc(var(--spacing) * 0.5);
@@ -429,6 +438,12 @@
   .w-28 {
     width: calc(var(--spacing) * 28);
   }
+  .w-\[184px\] {
+    width: 184px;
+  }
+  .w-\[216px\] {
+    width: 216px;
+  }
   .w-full {
     width: 100%;
   }
@@ -452,6 +467,13 @@
   }
   .shrink {
     flex-shrink: 1;
+  }
+  .shrink-0 {
+    flex-shrink: 0;
+  }
+  .-translate-x-1\/2 {
+    --tw-translate-x: calc(calc(1 / 2 * 100%) * -1);
+    translate: var(--tw-translate-x) var(--tw-translate-y);
   }
   .cursor-pointer {
     cursor: pointer;
@@ -492,6 +514,9 @@
   .gap-2 {
     gap: calc(var(--spacing) * 2);
   }
+  .gap-2\.5 {
+    gap: calc(var(--spacing) * 2.5);
+  }
   .gap-3 {
     gap: calc(var(--spacing) * 3);
   }
@@ -522,8 +547,8 @@
   .gap-y-1 {
     row-gap: var(--spacing);
   }
-  .gap-y-2 {
-    row-gap: calc(var(--spacing) * 2);
+  .gap-y-3 {
+    row-gap: calc(var(--spacing) * 3);
   }
   .gap-y-8 {
     row-gap: calc(var(--spacing) * 8);
@@ -588,12 +613,6 @@
   .bg-ground {
     background-color: var(--color-ground);
   }
-  .bg-ground\/80\! {
-    background-color: color-mix(in srgb, #0c161d 80%, transparent) !important;
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-ground) 80%, transparent) !important;
-    }
-  }
   .bg-ground\/85 {
     background-color: color-mix(in srgb, #0c161d 85%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -604,6 +623,12 @@
     background-color: color-mix(in srgb, #0c161d 85%, transparent) !important;
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-ground) 85%, transparent) !important;
+    }
+  }
+  .bg-ground\/90 {
+    background-color: color-mix(in srgb, #0c161d 90%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-ground) 90%, transparent);
     }
   }
   .bg-land {
@@ -620,6 +645,9 @@
   }
   .px-0\.5 {
     padding-inline: calc(var(--spacing) * 0.5);
+  }
+  .px-3 {
+    padding-inline: calc(var(--spacing) * 3);
   }
   .px-4 {
     padding-inline: calc(var(--spacing) * 4);
@@ -813,6 +841,9 @@
   .text-balance {
     text-wrap: balance;
   }
+  .\[overflow-wrap\:anywhere\] {
+    overflow-wrap: anywhere;
+  }
   .whitespace-nowrap {
     white-space: nowrap;
   }
@@ -892,9 +923,6 @@
     .hover\:bg-water:hover {
       background-color: var(--color-water);
     }
-    .hover\:bg-water\!:hover {
-      background-color: var(--color-water) !important;
-    }
     .hover\:text-chart:hover {
       color: var(--color-chart);
     }
@@ -904,6 +932,9 @@
     .hover\:underline:hover {
       text-decoration-line: underline;
     }
+  }
+  .aria-pressed\:bg-chart\![aria-pressed="true"] {
+    background-color: var(--color-chart) !important;
   }
   .aria-\[current\=true\]\:font-semibold[aria-current="true"] {
     --tw-font-weight: var(--font-weight-semibold);
@@ -974,6 +1005,9 @@
     .max-sm\:px-3 {
       padding-inline: calc(var(--spacing) * 3);
     }
+    .max-sm\:px-3\.5\! {
+      padding-inline: calc(var(--spacing) * 3.5) !important;
+    }
   }
   @media (width >= 40rem) {
     .sm\:ml-auto {
@@ -1034,6 +1068,9 @@
     .lg\:top-6 {
       top: calc(var(--spacing) * 6);
     }
+    .lg\:top-auto {
+      top: auto;
+    }
     .lg\:right-0 {
       right: 0px;
     }
@@ -1045,6 +1082,12 @@
     }
     .lg\:bottom-12 {
       bottom: calc(var(--spacing) * 12);
+    }
+    .lg\:bottom-14 {
+      bottom: calc(var(--spacing) * 14);
+    }
+    .lg\:left-auto {
+      left: auto;
     }
     .lg\:flex {
       display: flex;
@@ -1075,6 +1118,9 @@
     }
     .lg\:w-\[46\%\] {
       width: 46%;
+    }
+    .lg\:w-\[216px\] {
+      width: 216px;
     }
     .lg\:w-\[250px\] {
       width: 250px;
@@ -1114,6 +1160,9 @@
     }
     .lg\:justify-center {
       justify-content: center;
+    }
+    .lg\:justify-end {
+      justify-content: flex-end;
     }
     .lg\:gap-16 {
       gap: calc(var(--spacing) * 16);
@@ -1337,6 +1386,31 @@
       padding-inline: calc(var(--spacing) * 8);
     }
   }
+  .mode {
+    min-height: calc(var(--spacing) * 10);
+    padding-inline: calc(var(--spacing) * 5);
+    font-size: 15px;
+    --tw-font-weight: var(--font-weight-semibold);
+    font-weight: var(--font-weight-semibold);
+    --tw-tracking: .03em;
+    letter-spacing: .03em;
+    color: var(--color-muted);
+    text-transform: uppercase;
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+    --tw-duration: 200ms;
+    transition-duration: 200ms;
+    &:hover {
+      @media (hover: hover) {
+        color: var(--color-chart);
+      }
+    }
+  }
+  .mode[aria-pressed=true] {
+    background-color: var(--color-chart);
+    color: var(--color-ground);
+  }
   .link {
     --tw-font-weight: var(--font-weight-semibold);
     font-weight: var(--font-weight-semibold);
@@ -1465,6 +1539,21 @@ body.caps input::placeholder {
 }
 .quiet-scroll:hover,.quiet-scroll:focus-within {
   scrollbar-color: var(--color-line) transparent;
+}
+@property --tw-translate-x {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-translate-y {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-translate-z {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
 }
 @property --tw-border-style {
   syntax: "*";
@@ -1618,6 +1707,9 @@ body.caps input::placeholder {
 @layer properties {
   @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
     *, ::before, ::after, ::backdrop {
+      --tw-translate-x: 0;
+      --tw-translate-y: 0;
+      --tw-translate-z: 0;
       --tw-border-style: solid;
       --tw-leading: initial;
       --tw-font-weight: initial;

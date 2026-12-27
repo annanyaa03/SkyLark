@@ -62,31 +62,51 @@ class Traffic:
         except OSError as e:
             print("The traffic could not be saved:", e)
 
-    def refresh(self):
-        """Called when a page asks for planes, so nothing is spent while nobody is looking."""
-        with self.lock:
-            now = time.time()
-            if now - self.loaded_at < REFRESH_S and self.mode in ("live", "simulated") and (self.mode == "live" or now < self.wait_until):
+    def start(self):
+        """The first request after starting on your own computer: show the last real recording at once, and get live planes in the background."""
+        if self.flights or HOSTED:
+            return False
+        try:
+            old = json.loads(Path(SAVED).read_text(encoding="utf-8"))
+        except Exception:
+            return False
+        now = time.time()
+        self._load([{**f, "t": now - max(0, min(60, old["time"] - f["t"]))} for f in old["flights"]], "saved", old["time"])
+        threading.Thread(target=self.refresh, args=(True,), daemon=True).start()
+        return True
+
+    def refresh(self, wait=False):
+        """Called when a page asks for planes, so nothing is spent while nobody is looking. Only the map itself waits for new planes."""
+        if not self.lock.acquire(blocking=wait or not self.flights):
+            return
+        try:
+            self._refresh()
+        finally:
+            self.lock.release()
+
+    def _refresh(self):
+        now = time.time()
+        if now - self.loaded_at < REFRESH_S and self.mode in ("live", "simulated") and (self.mode == "live" or now < self.wait_until):
+            return
+        if now >= self.wait_until:
+            try:
+                flights = self._download()
+                self._load(flights, "live", now)
+                self._save(flights, now)
                 return
-            if now >= self.wait_until:
-                try:
-                    flights = self._download()
-                    self._load(flights, "live", now)
-                    self._save(flights, now)
-                    return
-                except Exception as e:
-                    print("Live traffic is not available:", e)
-                    self.wait_until = max(self.wait_until, now + (900 if HOSTED else 120))
-            if self.mode == "live" and now - self.loaded_at < 600:
-                return
-            if self.mode == "saved" and now - self.loaded_at < SAVED_LOOP_S:
-                return
-            try:   # real traffic saved the last time it worked, played back from the same moment
-                file = Path(SAVED) if Path(SAVED).exists() else Path(RECORDING)
-                old = json.loads(file.read_text(encoding="utf-8"))
-                self._load([{**f, "t": now - max(0, min(60, old["time"] - f["t"]))} for f in old["flights"]], "saved", old["time"])
-            except Exception:
-                self._load(sample.snapshot(now), "simulated", now)
+            except Exception as e:
+                print("Live traffic is not available:", e)
+                self.wait_until = max(self.wait_until, now + (900 if HOSTED else 120))
+        if self.mode == "live" and now - self.loaded_at < 600:
+            return
+        if self.mode == "saved" and now - self.loaded_at < SAVED_LOOP_S:
+            return
+        try:   # real traffic saved the last time it worked, played back from the same moment
+            file = Path(SAVED) if Path(SAVED).exists() else Path(RECORDING)
+            old = json.loads(file.read_text(encoding="utf-8"))
+            self._load([{**f, "t": now - max(0, min(60, old["time"] - f["t"]))} for f in old["flights"]], "saved", old["time"])
+        except Exception:
+            self._load(sample.snapshot(now), "simulated", now)
 
     # ---- questions about the planes ----
     def now(self, f):
@@ -95,11 +115,13 @@ class Traffic:
         return {**f, "lat": round(lat, 4), "lon": round(lon, 4), "airline": airline_of(f["cs"])}
 
     def all(self):
-        self.refresh()
+        if not self.flights:
+            self.refresh()
         return [self.now(f) for f in list(self.flights.values())]
 
     def get(self, key):
-        self.refresh()
+        if not self.flights:
+            self.refresh()
         f = self.flights.get(key) or next((f for f in self.flights.values() if f["cs"].upper() == key.upper()), None)
         return self.now(f) if f else None
 

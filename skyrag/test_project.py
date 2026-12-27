@@ -67,6 +67,7 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(llm, "embeddings", WordEmbeddings)
     monkeypatch.setattr(httpx, "get", no_internet)
     monkeypatch.setattr(traffic_module, "SAVED", str(tmp_path / "saved.json"))
+    monkeypatch.setattr(traffic_module, "RECORDING", str(tmp_path / "saved.json"))   # not the real recording on this computer
     monkeypatch.setattr(web, "traffic", Traffic())
     for clear in (rag.store.cache_clear, rag.pages.cache_clear, sources.CACHE.clear):
         clear()
@@ -254,3 +255,22 @@ def test_weather_is_read(monkeypatch):
 def test_scoring():
     assert evaluate.is_correct({"found": True, "answer": "It means an emergency."}, 4, [["emergency"]])
     assert evaluate.is_correct({"found": False, "answer": ""}, None, []) and not evaluate.is_correct({"found": True, "answer": "Lots"}, None, [])
+
+
+def test_satellites(monkeypatch):
+    import satellites as s
+    from datetime import datetime, timedelta, timezone
+    epoch = (datetime.now(timezone.utc) - timedelta(hours=6)).strftime("%Y-%m-%dT%H:%M:%S.%f")
+    row = lambda name, number, turns, tilt: [name, "1998-067A", epoch, turns, .0006, tilt, 120.0, 80.0, 30.0, 0, "U", number, 999, 1, .0001, .0001, 0]
+    now = time.time()
+    monkeypatch.setattr(s, "memory", {"stations": {"time": now, "rows": [row("ISS (ZARYA)", 25544, 15.5, 51.64)]}, "gps-ops": {"time": now, "rows": [row(f"GPS {i}", 40000 + i, 2.0056, 55) for i in range(3)]}, "weather": {"time": now, "rows": []}, "starlink": {"time": now, "rows": []}})
+    s.items.cache_clear()
+    iss = s.find("ISS")[0]
+    assert iss["name"] == "International Space Station" and 380 < iss["height_km"] < 470 and 27000 < iss["speed_kmh"] < 28200 and abs(iss["lat"]) < 52
+    assert len(s.find("GPS satellites")) == 3 and 19500 < s.find("GPS")[0]["height_km"] < 20700
+    assert round(s.elevation({"lat": iss["lat"], "lon": iss["lon"]}, iss)) == 90 and s.elevation({"lat": -iss["lat"], "lon": iss["lon"] - 180}, iss) < 0
+    scene = {"passages": []}
+    tool = {t.name: t for t in agent.make_tools(Traffic(), scene, None)}["find_satellites"]
+    assert tool.invoke({"name": "ISS"})["count"] == 1 and scene["satellite"] == 25544 and scene["view"]["km"] == 5000
+    assert "problem" in tool.invoke({"place": "me"})
+    s.items.cache_clear()

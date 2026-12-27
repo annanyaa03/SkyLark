@@ -4,6 +4,8 @@ import logging
 import os
 from pathlib import Path
 
+os.chdir(Path(__file__).resolve().parent)   # first, because the files below are read from this folder
+
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
@@ -14,7 +16,6 @@ from details import details
 from places import find_airport
 from traffic import Traffic
 
-os.chdir(Path(__file__).parent)
 HOSTED = bool(os.getenv("VERCEL"))   # on Vercel the project folder cannot be changed
 log = logging.getLogger("uvicorn.error")
 traffic = Traffic()
@@ -48,7 +49,8 @@ def can_change():
 
 @app.get("/api/flights")
 def flights(response: Response):
-    traffic.refresh()
+    if not traffic.start():
+        traffic.refresh(wait=traffic.mode != "saved")
     response.headers["Cache-Control"] = "public, max-age=0, s-maxage=60, stale-while-revalidate=300"   # on Vercel, visitors share one copy for a minute
     fields = ("id", "cs", "country", "lat", "lon", "alt", "speed", "track", "climb", "squawk", "t")
     return {"mode": traffic.mode, "taken_at": traffic.taken_at, "fields": fields, "flights": [[f[k] for k in fields] for f in traffic.flights.values()]}
@@ -60,6 +62,16 @@ def flight(key: str):
     if not f:
         raise HTTPException(404, "That plane is no longer on the map.")
     return details(traffic, f)
+
+
+@app.get("/api/satellites")
+def satellite_orbits(response: Response):
+    import satellites
+    data = satellites.load()
+    if not data:
+        raise HTTPException(503, "Satellite data is not available right now.")
+    response.headers["Cache-Control"] = "public, max-age=1800, s-maxage=3600"
+    return {"fields": satellites.FIELDS, "groups": {g: d["rows"] for g, d in data.items()}, "friendly": satellites.FRIENDLY}
 
 
 @app.get("/api/weather/{code}")
