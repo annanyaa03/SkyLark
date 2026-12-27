@@ -79,8 +79,8 @@ export function createShow({ globe, satellites, space, pickOrb, done }) {
     await line(`${count(Math.round(f.speed / 100) * 100)} km/h`, `And there goes the Space Station! Once around the Earth every ${Math.round(s.minutes)} minutes.`, 3400);
   }
   function finish() {
-    if (stage === "off") return; const tour = stage === "tour"; stage = "off"; turn++; cancelAnimationFrame(drift); hand?.stop(); hand = null; if (!tour || $("caption").textContent.indexOf("Your turn") < 0) hush();
-    sound?.end(); sound = null; $("show").hidden = true; document.body.classList.remove("show"); satellites(false, false); globe.select(null); globe.highlight(null); globe.mark(null); done(); globe.fly({ lat: 21, lon: 78, km: 5200 }); globe.layout(); $("q").focus();
+    if (stage === "off") return; stage = "off"; turn++; cancelAnimationFrame(drift); hand?.stop(); hand = null; hush(); sound?.end(); sound = null;
+    $("fact").textContent = $("caption").textContent = ""; $("skip").hidden = true; $("dark").style.transitionDuration = ".4s"; $("dark").style.opacity = 1; setTimeout(done, still ? 0 : 450);   // fade out, then the landing page
   }
   addEventListener("keydown", e => {
     if (stage === "off") return; if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); finish(); return; }
