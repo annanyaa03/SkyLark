@@ -13,7 +13,7 @@ from places import airline_of, bearing, distance_km, move, total_turn, turn
 URL = "https://opensky-network.org/api"
 TOKEN_URL = "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token"
 HOSTED = bool(os.getenv("VERCEL"))
-SAVED = "/tmp/last_traffic.json" if HOSTED else "data/last_traffic.json"
+SAVED = "/tmp/last_traffic.json" if HOSTED else "data/my_traffic.json"
 RECORDING = "data/last_traffic.json"   # real traffic from your own computer, used online when OpenSky blocks the host
 REFRESH_S = 120        # one refresh of the whole world costs 4 of the 400 free credits a day
 SAVED_LOOP_S = 600

@@ -17,7 +17,7 @@ from places import airports, distance_km
 URL = "https://celestrak.org/NORAD/elements/gp.php"
 HOSTED = bool(os.getenv("VERCEL"))
 KEPT = Path("data/satellites.json")                                  # goes to GitHub, so the online copy always has orbits
-SAVED = Path("/tmp/satellites.json") if HOSTED else KEPT
+SAVED = Path("/tmp/satellites.json") if HOSTED else Path("data/my_satellites.json")
 # CelesTrak asks people to download only what they use, and not more than once per update. Orbits change slowly, so this is far less often.
 GROUPS = {"stations": 12, "gps-ops": 24, "weather": 24, "starlink": 48}   # hours to keep each group
 STARLINKS = 300                                                      # there are thousands, so only an even sample is shown

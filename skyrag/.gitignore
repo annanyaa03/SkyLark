@@ -5,3 +5,5 @@ __pycache__/
 .pytest_cache/
 .vercel/
 .env*.local
+data/my_traffic.json
+data/my_satellites.json
