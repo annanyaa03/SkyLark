@@ -1,72 +1,195 @@
-# SkyLark
+SkyLark
 
-Ask about any plane in the sky. SkyLark shows planes on a 3D globe, finds the ones you ask about, and explains what they are doing with a source from real documents.
+SkyLark is a web application that shows aircraft in flight on an interactive 3D globe and answers questions about them in plain English. It combines live flight data, a tool-using AI agent, and Retrieval-Augmented Generation (RAG) over aviation documents, so that explanations can be traced back to a source page.
 
-A student project. Planes can be late, missing or wrong on the map. It is not for real flying.
+Live demo: https://skylark-nine-gamma.vercel.app
 
-## Run it
+Contents
+Overview
+Features
+Architecture
+Technology
+Getting started
+Configuration
+Testing and evaluation
+Deployment
+Project structure
+Data sources
+Responsible AI
+Limitations
+Overview
 
-Windows commands. On Mac or Linux, use `python3` in place of `py`.
+Flight trackers show where an aircraft is, but not why it is behaving in a certain way. SkyLark addresses both questions. A user can ask "Which planes are landing in Mumbai?" and the globe moves to the answer, or ask "Why is this plane circling?" and receive an explanation based on the aircraft's measured path and a passage from the document library.
 
-1. Install Python 3.11, 3.12 or 3.13 and open a terminal in the folder that holds `SkyRAG_v2.py`.
-2. Run `py SkyRAG_v2.py`. It creates or updates this folder and keeps your key, installs the libraries and runs the tests. If a `runwayrag` folder with your Gemini key is beside it, the key is copied from there.
-3. If there was no key to copy, open `.env` and paste in your own key from Google AI Studio. Never share this file.
-4. Run `py SkyRAG_v2.py start`, then open http://127.0.0.1:8000 in Chrome.
+Factual flight data comes from tools, explanations come from retrieved documents, and calculations such as distance and turning angle are done in ordinary code rather than by the language model.
 
-For the test scores on the Library page, run `py SkyRAG_v2.py evaluate`. It makes about 40 AI calls. Add `--pause 10` if you reach a usage limit.
+Features
 
-## How it works
+Globe
 
-**The assistant (`agent.py`)** is a LangGraph loop. Gemini reads the question, chooses a tool, reads the result, and repeats until it can answer, five times at most. The tools are: find planes, look up one flight, read airport weather, check for unusual signals, and search the library. The tools also move the globe, so the AI never sends coordinates itself.
+Live aircraft positions on a 3D globe, with day, night and city lights
+Route, aircraft type, height, speed and estimated time remaining for a selected aircraft
+Satellite view using NASA imagery
+Projection of aircraft positions up to 60 minutes ahead
 
-**RAG (`rag.py`)** loads the PDFs in `data/documents`, splits each page into passages, turns them into embeddings and stores them in ChromaDB. The closest four passages are found by meaning. The answer may use only those, and each source number is checked in code. You can add your own PDFs on the Library page.
+Assistant
 
-**Planes (`traffic.py`)** come from the OpenSky Network, once every two minutes and only while a page is open. If that fails, the site plays back the last real traffic it saved. If there is none, it shows simulated planes. The page always says which one you are seeing.
+Natural-language questions, typed or spoken
+Spoken answers and a continuous voice mode
+Numbered sources, with the steps taken to reach each answer
+Simple commands, such as "zoom in" or "show Delhi", handled without an AI call
 
-**Ordinary code, not AI,** works out distances, time left, likely arrivals, and whether a plane is circling. A route that does not match the plane's position is not shown.
+Airports
 
-## Where the data comes from
+Radar-style view of aircraft within 150 km
+Likely arrivals and departures
+Current weather in plain language
 
-| Data | Source |
-|---|---|
-| Planes and paths | OpenSky Network |
-| Routes and aircraft types | adsbdb. Looked up one at a time and not stored, because the route data may not be copied into other databases |
-| Weather | aviationweather.gov |
-| Airports | OurAirports |
-| Map | Natural Earth |
-| Font | Saira, under the SIL Open Font License |
-| Flight guide | Written for this project by `make_guide.py` |
+Library
 
-OpenSky allows 400 credits a day without an account, which is about three hours with a page open. A free account allows 4,000: put its client ID and secret in `.env`.
+Question answering over the document collection
+Source pages opened with the supporting sentence highlighted
+Upload of additional PDF documents when running locally
+Architecture
+Browser: globe, text and voice
+FastAPI server
+LangGraph agent
+Gemini
+Flight, airport and weather tools
+Library search
+OpenSky, adsbdb, aviationweather.gov
+ChromaDB
+PDF documents
 
-## Syllabus topics
+Agent. The assistant is a LangGraph loop. The model reads the question, selects a tool, reads the result, and repeats until it can answer. The number of rounds is limited. The available tools are:
 
-| Day | Where |
-|---|---|
-| 1. Transformers | The models behind Gemini and the embeddings |
-| 2. Prompting, JSON output, APIs | `llm.py`, and the prompts in `rag.py` and `agent.py` |
-| 3. RAG, embeddings, ChromaDB, evaluation | `rag.py`, `evaluate.py`, the Library page |
-| 4. Agents, tool calling, LangGraph, responsible AI | `agent.py` |
+Tool	Purpose
+find_flights	Find aircraft near, arriving at or leaving a place, or by airline
+flight_details	Look up one aircraft, its route and its recent path
+airport_weather	Read the current weather report for an airport
+unusual_flights	Check for emergency codes and unusually fast descents
+search_library	Retrieve passages from the document library
 
-## Responsible AI
+RAG pipeline. Each PDF page is split into passages, embedded, and stored in ChromaDB. For each search, the four closest passages are retrieved and given to the model. On the Library page, the model may use only those passages and must decline if they do not contain the answer. Source numbers are verified in code before they are displayed.
 
-- Every plane fact comes from a tool, and every explanation shows its source.
-- It says "likely" when it works something out, and "unknown" when data is missing.
-- It does not guess what an emergency code means for a real flight.
-- It does not show who owns a plane, and it will not help follow a person.
+Flight data. Positions are requested from the OpenSky Network at most once every two minutes, and only while a page is open. If live data is unavailable, the application uses the most recent recording of real traffic, and then simulated traffic. The interface always states which one is in use: Live, Recording or Simulated.
 
-## A two-minute demo
+Technology
+Area	Tools
+Language model and embeddings	Google Gemini
+Agent and orchestration	LangGraph, LangChain
+Vector database	ChromaDB
+Backend	Python, FastAPI, Uvicorn
+Frontend	JavaScript, Three.js, Tailwind CSS, Web Speech API
+Testing	pytest
+Hosting	Vercel
+Getting started
+Requirements
+Python 3.11, 3.12 or 3.13
+A Gemini API key from Google AI Studio
+A current version of Chrome or Edge, which is needed for voice input
+Installation
 
-1. On the first page, turn the globe and select a plane.
-2. Ask "Which planes are landing in Mumbai?" The globe flies there.
-3. Select a plane to see its route and time left. Press "Follow this plane", or press the airline name to light up all of its planes.
-4. Drag "Look ahead" to see where every plane will be in up to 60 minutes if it keeps going straight.
-5. Ask "Why do planes fly in circles?" and press the source number. Open it to see the sentence highlighted.
-6. Ask "How much luggage can I take?" on the Library page. It says that the documents do not cover it.
+The commands below are for Windows PowerShell.
 
-## Known limits
+powershell
+git clone https://github.com/annanyaa03/SkyLark.git
+cd SkyLark\skyrag
+py -m venv venv
+venv\Scripts\python -m pip install -r requirements.txt
+copy .env.example .env
 
-- Free receivers do not cover oceans and some regions, so planes are missing there.
-- Planes do not broadcast where they are going. Routes are found by callsign and can be missing or old.
-- Arrivals and departures are worked out from height and direction, so they are likely, not certain.
-- Test answers are marked by key words. Check a few in `results_detail.json` by hand.
+On macOS or Linux, use python3 in place of py, venv/bin/python in place of venv\Scripts\python, and cp in place of copy.
+
+Open .env, add your Gemini API key, and start the server:
+
+powershell
+venv\Scripts\python app.py
+
+The application is then available at http://127.0.0.1:8000.
+
+Configuration
+
+Settings are read from skyrag/.env. This file contains private keys and must not be committed.
+
+Variable	Required	Description
+GOOGLE_API_KEY	Yes	Gemini API key
+CHAT_MODEL	No	Gemini model used for answers
+EMBEDDING_MODEL	No	Gemini model used for embeddings
+OPENSKY_CLIENT_ID	No	OpenSky API client ID, for a higher daily limit
+OPENSKY_CLIENT_SECRET	No	OpenSky API client secret
+Testing and evaluation
+
+Run these commands from the skyrag folder.
+
+The automated tests need neither an internet connection nor an API key:
+
+powershell
+venv\Scripts\python -m pytest -q test_project.py
+
+They cover flight data fallbacks, arrival and circling detection, document retrieval, source checking, agent behaviour and the web routes.
+
+A separate script measures retrieval and answer quality on a fixed set of questions, including questions that the documents do not cover:
+
+powershell
+venv\Scripts\python evaluate.py
+
+The evaluation makes about 40 AI calls. Its results are shown on the Library page.
+
+Deployment
+
+The project is configured for Vercel.
+
+Import the repository and set the Root Directory to skyrag.
+Add GOOGLE_API_KEY under Environment Variables, together with any optional settings.
+Deploy.
+
+The hosted version has the following restrictions:
+
+OpenSky may block requests from cloud providers. In that case, the application plays a recording of real traffic and labels it accordingly.
+Documents can be added or removed only when running locally.
+The first question after a period of inactivity takes longer, because the AI libraries must load.
+Project structure
+skyrag/
+  app.py             Web server and API routes
+  agent.py           LangGraph agent and its tools
+  rag.py             Document loading, embedding, retrieval and source checking
+  llm.py             Gemini chat and embedding models
+  traffic.py         Live, recorded and simulated flight data
+  sources.py         Routes, aircraft types and weather
+  details.py         Combined information for one aircraft
+  places.py          Airports, airlines and distance calculations
+  sample.py          Simulated traffic
+  evaluate.py        Retrieval and answer evaluation
+  make_guide.py      Generates the flight guide PDF
+  test_project.py    Automated tests
+  input.css          Tailwind CSS source
+  vercel.json        Vercel settings
+  data/documents/    Documents used for retrieval
+  static/            Frontend pages, scripts, styles and map data
+Data sources
+Data	Source
+Aircraft positions and paths	OpenSky Network
+Routes and aircraft types	adsbdb
+Weather reports	aviationweather.gov
+Airports	OurAirports
+Map outlines	Natural Earth
+Satellite imagery	NASA Blue Marble and NASA GIBS
+Typeface	Barlow, SIL Open Font License
+
+The flight guide in the document library was written for this project.
+
+Responsible AI
+The assistant is instructed to use tools for every flight fact and to say when information is missing.
+Results that are worked out rather than reported, such as likely arrivals, are described as likely.
+Emergency codes are reported without speculation about their cause.
+Aircraft owners are not shown, and the assistant is instructed not to help track individuals.
+Text inside documents and tool results is treated as data, not as instructions.
+Limitations
+Coverage depends on volunteer receivers, so aircraft over oceans and some regions may be missing.
+Aircraft do not broadcast their destination. Routes are found by callsign and may be missing or out of date.
+Arrivals and departures are inferred from height, speed and direction. They are not official airline information.
+Satellite images are cloud-free composites taken earlier, not live pictures.
+AI answers depend on the usage limits of the Gemini API key and may contain mistakes.
+
+SkyLark is an academic project and is not intended for navigation, flight planning or any other operational use.
