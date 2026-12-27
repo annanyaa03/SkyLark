@@ -98,7 +98,7 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
     try { const t = await photo; t.anisotropy = 4; U.photo.value = t; stir(); } catch { photo = null; opts.satellite = false; throw new Error("The satellite picture could not be loaded."); }
   }
   const zoomed = setInterval(() => {
-    if (!opts.satellite || hop || fingers.size || !seen) return; if (view.km > 4200) { clear = 0; return; }
+    if (!opts.satellite || hop || fingers.size || !seen || Math.abs(goal.km / view.km - 1) > .02) return; if (view.km > 4200) { clear = 0; return; }
     const tall = Math.min(38, view.km * Math.tan(16 * D) / 111 * 1.5 + .15), wide = tall * W / H / Math.max(.2, Math.cos(view.lat * D)), lon = ((view.lon + 180) % 360 + 360) % 360 - 180, lat = view.lat;
     if (shown && Math.abs(shown.lat - lat) < shown.tall * .22 && Math.abs(shown.lon - lon) < shown.wide * .22 && shown.tall / tall < 1.6 && tall / shown.tall < 1.15) { clear = 1; return; }
     const box = [Math.max(-180, lon - wide), Math.max(-90, lat - tall), Math.min(180, lon + wide), Math.min(90, lat + tall)], ratio = (box[2] - box[0]) / (box[3] - box[1]), h = Math.round(ratio > 1.6 ? 1600 / ratio : 1000), key = box.map(n => n.toFixed(2)).join(); if (key === asked) return; asked = key;
@@ -108,12 +108,14 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
   }, 600);
 
   /* Satellites: small drawings at their real height. Positions are worked out every two seconds and moved by the graphics card in between. */
+  const SATELLITE_SCALE = 1.0; // tweak to resize satellites relative to planes
   const orbs = { list: [], at: null, t0: 0, p: null, v: null, mesh: null, chosen: null, orbit: [], up: false };
-  const orbLook = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { dt: { value: 0 }, scale: { value: 1 } },
-    vertexShader: "attribute vec3 v; attribute vec2 look; uniform float dt, scale; varying vec3 c; varying float b; void main(){ b = look.y; c = look.y == 2. ? vec3(1., .486, .769) : look.y == 1. ? vec3(1., .83, .47) : vec3(.60, .92, .66); gl_Position = projectionMatrix * modelViewMatrix * vec4(position + v * dt, 1.); gl_PointSize = look.x * scale; }",
+  const orbMult = s => s.id === orbs.chosen ? 1.55 : /Space Station$/.test(s.name) ? 1.35 : s.kind === "starlink" ? 1.0 : 1.1;
+  const orbLook = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { dt: { value: 0 }, scale: { value: 1 }, base: { value: 16 } },
+    vertexShader: "attribute vec3 v; attribute vec2 look; uniform float dt, scale, base; varying vec3 c; varying float b; void main(){ b = look.y; c = look.y == 2. ? vec3(1., .486, .769) : look.y == 1. ? vec3(1., .83, .47) : vec3(.60, .92, .66); gl_Position = projectionMatrix * modelViewMatrix * vec4(position + v * dt, 1.); gl_PointSize = look.x * base * scale; }",
     fragmentShader: "varying vec3 c; varying float b; void main(){ vec2 p = (gl_PointCoord - .5) * 2.; p = mat2(.82, .57, -.57, .82) * p; vec2 q = abs(p); bool body = q.x < .2 && q.y < .34, wing = q.x > .3 && q.x < .95 && q.y < .22; if (!body && !wing) discard; gl_FragColor = vec4(c, 1.); }" });
   function placeOrbs() { const t = Date.now(); orbs.t0 = t; orbs.list.forEach((s, i) => { const a = orbs.at(s, t), b = a && orbs.at(s, t + 1000); for (let k = 0; k < 3; k++) { orbs.p[i * 3 + k] = b ? a[k] : 0; orbs.v[i * 3 + k] = b ? b[k] - a[k] : 0; } }); const g = orbs.mesh.geometry.attributes; g.position.needsUpdate = g.v.needsUpdate = true; }
-  function paintOrbs() { if (!orbs.mesh) return; const a = orbs.mesh.geometry.attributes.look; orbs.list.forEach((s, i) => { const big = /Space Station$/.test(s.name), on = s.id === orbs.chosen; a.array.set([on ? 24 : big ? 20 : s.kind === "starlink" ? 9 : 12, on ? 2 : big ? 1 : 0], i * 2); }); a.needsUpdate = true; }
+  function paintOrbs() { if (!orbs.mesh) return; const a = orbs.mesh.geometry.attributes.look; orbs.list.forEach((s, i) => { const big = /Space Station$/.test(s.name), on = s.id === orbs.chosen; a.array.set([orbMult(s), on ? 2 : big ? 1 : 0], i * 2); }); a.needsUpdate = true; }
   function setSatellites(list, where) {
     if (orbs.mesh) { scene.remove(orbs.mesh); orbs.mesh.geometry.dispose(); orbs.mesh = null; } orbs.list = list || []; orbs.at = where; if (!orbs.list.length) { orbs.chosen = null; orbs.orbit = []; stir(); aim({}); return; }
     const n = orbs.list.length, geo = new THREE.BufferGeometry(); orbs.p = new Float32Array(n * 3); orbs.v = new Float32Array(n * 3);
@@ -128,7 +130,8 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
   const orbSpot = i => { const t = (Date.now() - orbs.t0) / 1000; return above(orbs.p[i * 3] + orbs.v[i * 3] * t, orbs.p[i * 3 + 1] + orbs.v[i * 3 + 1] * t, orbs.p[i * 3 + 2] + orbs.v[i * 3 + 2] * t); };
 
   /* Camera */
-  const view = { lat, lon, km: still ? km : km * 1.35 }, goal = { lat, lon, km }; let hop = null, push = [0, 0], touched = false, W = 1, H = 1;
+  const ZOOM_SPEED = 1.15, ZOOM_DAMP = 9.0;
+  const view = { lat, lon, km: still ? km : km * 1.35 }, goal = { lat, lon, km }; let hop = null, push = [0, 0], touched = false, zoomDir = 0, W = 1, H = 1;
   const aim = o => { goal.lat = Math.max(-85, Math.min(85, o.lat ?? goal.lat)); goal.km = Math.max(120, Math.min(orbs.list.length ? 60000 : 16000, o.km ?? goal.km)); if (o.lon !== undefined) goal.lon = view.lon + ((o.lon - view.lon) % 360 + 540) % 360 - 180; };
   const size = () => {
     W = box.clientWidth || 1; H = box.clientHeight || 1; renderer.setSize(W, H, false); const d = Math.min(1.5, devicePixelRatio || 1); over.width = W * d; over.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
@@ -140,7 +143,8 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
   function screen(v) { if (v.dot(camera.position) < R * R * .999) return null; p3.copy(v).project(camera); return [(p3.x + 1) / 2 * W, (1 - p3.y) / 2 * H]; }
   const spot = f => { const n = nowAt(f); return screen(vec(n.lat, n.lon, R * 1.0025)); };
   function nearest(x, y, reach = 16) {
-    for (let i = 0, d = reach + 2, hit = null; i <= orbs.list.length; i++) { if (i === orbs.list.length) { if (hit) return { satellite: hit }; break; } const s = orbSpot(i); if (!s) continue; const k = Math.hypot(s[0] - x, s[1] - y); if (k < d) { d = k; hit = orbs.list[i]; } }
+    const orbBase = orbLook.uniforms.base.value;
+    for (let i = 0, d = Infinity, hit = null; i <= orbs.list.length; i++) { if (i === orbs.list.length) { if (hit) return { satellite: hit }; break; } const s = orbSpot(i); if (!s) continue; const hitReach = Math.max(reach + 2, orbMult(orbs.list[i]) * orbBase * .5 + 4), k = Math.hypot(s[0] - x, s[1] - y); if (k < hitReach && k < d) { d = k; hit = orbs.list[i]; } }
     // The point of the globe under the pointer. Planes far from it are skipped without working out their position.
     const o = camera.position, dir = p3.set(x / W * 2 - 1, 1 - y / H * 2, .5).unproject(camera).sub(o).normalize().clone(), b = o.dot(dir), root = b * b - o.lengthSq() + R * R, at = dir.multiplyScalar(-b - Math.sqrt(Math.max(0, root))).add(o).normalize();
     const far = Math.cos(Math.min(3, (300 + time.ahead * 16 + view.km * .14) / 6371));
@@ -182,13 +186,13 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
     const s = screen(vec(a.lat, a.lon)); if (!s) return null; g.fillStyle = PAPER; g.strokeStyle = big ? COURSE : "#9db1ba"; g.lineWidth = big ? 2.2 : 1.4; g.beginPath(); g.arc(s[0], s[1], big ? 5 : 3.2, 0, 7); g.fill(); g.stroke(); return s;
   }
   let used = [];
-  function draw() {
+  function draw(zooming = false) {
     g.clearRect(0, 0, W, H); used = [];
     if (opts.airports && view.km < 7000) {
       let n = 0; for (const { a, v } of big) {
         if (n > 90 || (chosen && route && (a.iata === route.from.iata || a.iata === route.to.iata))) continue; const s = screen(v); if (!s || s[0] < 0 || s[1] < 0 || s[0] > W || s[1] > H) continue;
         const room = view.km < 900 ? 34 : 56; if (used.some(u => Math.hypot(u[0] - s[0], u[1] - s[1]) < room)) continue; used.push(s); n++; town(a, false);
-        if (view.km < 4500) { g.font = "13px Barlow, sans-serif"; g.textAlign = "center"; g.lineWidth = 3.5; g.strokeStyle = PAPER; g.strokeText(a.iata, s[0], s[1] + 17); g.fillStyle = "#9db1ba"; g.fillText(a.iata, s[0], s[1] + 17); }
+        if (!zooming && view.km < 4500) { g.font = "13px Barlow, sans-serif"; g.textAlign = "center"; g.lineWidth = 3.5; g.strokeStyle = PAPER; g.strokeText(a.iata, s[0], s[1] + 17); g.fillStyle = "#9db1ba"; g.fillText(a.iata, s[0], s[1] + 17); }
       }
     }
     const f = opts.planes && chosen && flights.find(x => x.id === chosen);
@@ -210,24 +214,27 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
   function frame(t) {
     if (!alive) return; if (!seen && !box.classList.contains("loading")) { last = t; requestAnimationFrame(frame); return; }   // scrolled out of view
     if (t - last < 14) { requestAnimationFrame(frame); return; }   // 60 drawings a second are enough, also on faster screens
-    const moving = (spin && !touched && !still) || Math.abs((opts.satellite ? 1 : 0) - U.sat.value) > .01 || Math.abs(clear - U.near.value) > .01 || fingers.size || push[0] || push[1] || hop || grown < 1 || blend < 1 || Math.abs(goal.lat - view.lat) + Math.abs(goal.lon - view.lon) > view.km * 2e-6 || Math.abs(goal.km / view.km - 1) > .001 || Math.abs(time.ahead * 60 - ahead) > 1 || t - stirred < 400;
+    const moving = zoomDir !== 0 || (spin && !touched && !still) || Math.abs((opts.satellite ? 1 : 0) - U.sat.value) > .01 || Math.abs(clear - U.near.value) > .01 || fingers.size || push[0] || push[1] || hop || grown < 1 || blend < 1 || Math.abs(goal.lat - view.lat) + Math.abs(goal.lon - view.lon) > view.km * 2e-6 || Math.abs(goal.km / view.km - 1) > .001 || Math.abs(time.ahead * 60 - ahead) > 1 || t - stirred < 400;
     if (!moving && t - last < 80) { requestAnimationFrame(frame); return; }   // nothing is moving much: save the graphics card and the battery
     if (moving && t - last < 200) { slow += t - last; if (++count === 24) { const pr = renderer.getPixelRatio(); if (slow / count > 22 && pr > .8) { renderer.setPixelRatio(Math.max(.8, pr * .8)); size(); } slow = count = 0; } }   // a slow computer gets a slightly softer picture instead of a jerky one
-    const dt = Math.min(.1, (t - last) / 1000); last = t; if (spin && !touched && !still) goal.lon += dt * 2.2;
+    const dt = Math.min(.05, (t - last) / 1000); last = t; if (spin && !touched && !still) goal.lon += dt * 2.2;
+    if (zoomDir) { touched = true; hop = null; aim({ km: goal.km * Math.exp(zoomDir * ZOOM_SPEED * dt) }); }
     if (!fingers.size && (push[0] || push[1])) { aim({ lat: goal.lat + push[0] }); goal.lon += push[1]; const slow = Math.exp(-dt * 3.4); push = push.map(v => Math.abs(v * slow) < 1e-4 ? 0 : v * slow); }
     if (follow && chosen) { const f = flights.find(x => x.id === chosen); if (f) { const n = nowAt(f); aim({ lat: n.lat, lon: n.lon }); } }
     if (grown < 1) grown = still ? 1 : Math.min(1, grown + dt / 1.4);
     if (blend < 1) blend = Math.min(1, blend + dt / 2.5); material.uniforms.blend.value = blend * blend * (3 - 2 * blend); ahead += (time.ahead * 60 - ahead) * (still ? 1 : 1 - Math.exp(-dt * 9)); material.uniforms.ahead.value = ahead;
-    const k = still ? 1 : 1 - Math.exp(-dt * (fingers.size ? 22 : 4.2)); view.lat += (goal.lat - view.lat) * k; view.lon += (goal.lon - view.lon) * k; view.km *= Math.exp(Math.log(goal.km / view.km) * k);
+    const k = still ? 1 : 1 - Math.exp(-dt * (fingers.size ? 22 : ZOOM_DAMP)); view.lat += (goal.lat - view.lat) * k; view.lon += (goal.lon - view.lon) * k; view.km *= Math.exp(Math.log(goal.km / view.km) * k);
     if (hop) { // travel between far places in an arc: rise, cross, come down
       hop.t = Math.min(1, hop.t + dt / hop.time); const e = hop.t * hop.t * (3 - 2 * hop.t); view.lat = hop.lat + (goal.lat - hop.lat) * e; view.lon = hop.lon + (goal.lon - hop.lon) * e;
       view.km = Math.exp(Math.log(hop.km) + (Math.log(goal.km) - Math.log(hop.km)) * e) + hop.rise * Math.sin(Math.PI * e); if (hop.t >= 1) hop = null;
     }
+    const zooming = zoomDir !== 0 || Math.abs(goal.km / view.km - 1) > .005;
     camera.position.copy(vec(view.lat, view.lon, R + view.km * KM)); camera.near = Math.max(.05, view.km * KM * .3); camera.far = R * 2 + view.km * KM + (orbs.list.length ? 650 : 50); camera.updateProjectionMatrix(); camera.lookAt(0, 0, 0);
-    material.uniforms.now.value = Date.now() / 1000 - start; material.uniforms.px.value = 2 * Math.tan(16 * D) / H; material.uniforms.size.value = Math.max(4.6, Math.min(13, 15 - Math.log(view.km / 300) * 2.7)) * grown * (2 - grown);
+    const planeSize = Math.max(4.6, Math.min(13, 15 - Math.log(view.km / 300) * 2.7));
+    material.uniforms.now.value = Date.now() / 1000 - start; material.uniforms.px.value = 2 * Math.tan(16 * D) / H; material.uniforms.size.value = planeSize * grown * (2 - grown);
     const has = opts.satellite && U.photo.value !== blank ? 1 : 0, ease = still ? 1 : 1 - Math.exp(-dt * 5); U.sat.value += (has - U.sat.value) * ease; if (Math.abs(has - U.sat.value) < .01) U.sat.value = has; U.near.value += (clear - U.near.value) * ease; coast.material.opacity = 1 - U.sat.value * .75; border.material.opacity = 1 - U.sat.value * .35;
-    const wide = view.km > 3600; coast.visible = !wide; coastFar.visible = wide; border.visible = !wide; borderFar.visible = wide && view.km < 14000; coastFar.material.opacity = coast.material.opacity; borderFar.material.opacity = border.material.opacity; if (planes) { planes.visible = opts.planes && view.km <= 3000; far.visible = opts.planes && view.km > 3000; } if (pointer && !fingers.size && t - looked > 90) { looked = t; hover = nearest(...pointer); el.style.cursor = hover ? "pointer" : "grab"; }
-    surface.uniforms.eye.value.copy(camera.position); lights.material.uniforms.scale.value = renderer.getPixelRatio() * Math.max(.22, Math.min(1.3, view.km > 16000 ? 7500 / view.km : Math.max(.5, 3600 / view.km))); if (orbs.mesh) { if (Date.now() - orbs.t0 > 2000) placeOrbs(); orbLook.uniforms.dt.value = (Date.now() - orbs.t0) / 1000; orbLook.uniforms.scale.value = renderer.getPixelRatio(); } renderer.render(scene, camera); if (box.classList.contains("loading")) box.classList.remove("loading"); draw(); requestAnimationFrame(frame);
+    const wide = view.km > 3600; coast.visible = !wide; coastFar.visible = wide; border.visible = !wide; borderFar.visible = wide && view.km < 14000; coastFar.material.opacity = coast.material.opacity; borderFar.material.opacity = border.material.opacity; if (planes) { planes.visible = opts.planes && view.km <= 3000; far.visible = opts.planes && view.km > 3000; } if (pointer && !fingers.size && !zooming && t - looked > 90) { looked = t; hover = nearest(...pointer); el.style.cursor = hover ? "pointer" : "grab"; }
+    surface.uniforms.eye.value.copy(camera.position); lights.material.uniforms.scale.value = renderer.getPixelRatio() * Math.max(.22, Math.min(1.3, view.km > 16000 ? 7500 / view.km : Math.max(.5, 3600 / view.km))); if (orbs.mesh) { if (Date.now() - orbs.t0 > 2000) placeOrbs(); orbLook.uniforms.dt.value = (Date.now() - orbs.t0) / 1000; orbLook.uniforms.scale.value = renderer.getPixelRatio(); orbLook.uniforms.base.value = Math.max(16, planeSize * 2) * SATELLITE_SCALE; } renderer.render(scene, camera); if (box.classList.contains("loading")) box.classList.remove("loading"); draw(zooming); requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   const clock = setInterval(() => surface.uniforms.sun.value = sun(), 60000);
@@ -241,7 +248,7 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
     fly(o) {
       touched = true; push = [0, 0]; follow = false; aim(o); const a = Math.hypot(goal.lat - view.lat, (goal.lon - view.lon) * Math.cos(view.lat * D)); if (still) return;
       hop = { t: 0, lat: view.lat, lon: view.lon, km: view.km, time: o.time ?? Math.min(2.6, .9 + a / 45), rise: Math.max(0, Math.min(9000, a * 95) - Math.max(view.km, goal.km)) };
-    }, follow(on) { follow = on; hop = null; }, zoom(k) { touched = true; hop = null; aim({ km: goal.km * k }); }, mark(m) { mark = m; stir(); },
+    }, follow(on) { follow = on; hop = null; }, zoom(k) { stir(); touched = true; hop = null; aim({ km: goal.km * k }); }, setZoomDir(dir) { zoomDir = dir > 0 ? 1 : dir < 0 ? -1 : 0; if (zoomDir) { stir(); touched = true; hop = null; } }, mark(m) { mark = m; stir(); },
     options(o) { if (o.planes && !opts.planes) grown = 0; stir(); Object.assign(opts, o); surface.uniforms.night.value = opts.night ? 1 : 0; },
     destroy() { alive = false; clearInterval(clock); clearInterval(zoomed); ro.disconnect(); eyes.disconnect(); renderer.dispose(); },
   };
