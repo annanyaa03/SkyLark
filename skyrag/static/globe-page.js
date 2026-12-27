@@ -1,21 +1,27 @@
-import { $, esc, clock, AIRLINES, loadAirports, loadFlights, traffic, MODES, CODES, airline, details, feet, kmh, plural, mins, findAirport, findFlight, now } from "./data.js";
+import { $, esc, clock, AIRLINES, loadAirports, loadFlights, traffic, MODES, CODES, airline, details, feet, kmh, plural, mins, arriving, findAirport, findFlight, now } from "./data.js";
 import { ask, answerHTML } from "./assistant.js";
 import { createGlobe } from "./globe.js";
 import { createVoice, say, hush } from "./voice.js";
-const SAMPLES = ["Which planes are landing in Mumbai?", "Is anything unusual happening?", "How many IndiGo planes are flying?", "Why do planes fly in circles?", "Which planes are above me?"];
 const TOOL = { find_flights: "Searched the planes", flight_details: "Looked up the flight", airport_weather: "Read the airport weather", unusual_flights: "Checked for unusual signals", search_library: "Searched the library" };
 let following = false, shownId = null, globe, selected = null, info = null, here = null, busy = false, turn = 0, voice = null; const answers = [];
 
 function status() {
   const [name, text] = MODES[traffic.mode], old = Math.round((Date.now() / 1000 - traffic.takenAt) / 60);
-  $("status").innerHTML = `<b>${plural(traffic.flights.length, "plane")}</b><br>${esc(name)}${traffic.mode === "live" ? `, updated ${old < 1 ? "just now" : old + " min ago"}` : traffic.mode === "saved" ? ` from ${new Date(traffic.takenAt * 1000).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}`;
+  const when = traffic.mode === "live" ? `updated ${old < 1 ? "just now" : old + " min ago"}` : traffic.mode === "saved" ? `from ${new Date(traffic.takenAt * 1000).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : "";
+  $("status").innerHTML = `<b class="${traffic.mode === "live" ? "text-chart" : "text-minimum"}">${esc(name)}</b><span class="ml-3">${plural(traffic.flights.length, "plane")}</span><span class="ml-3 text-muted">${when}</span>`;
   $("status").title = text;
 }
-const empty = () => `<p class="label pt-5 pb-1 text-muted">Try one of these</p>${SAMPLES.map(s => `<button data-ask="${esc(s)}" class="block w-full border-b border-line py-3 text-left font-semibold text-chart transition-[padding,color] duration-200 hover:pl-2">${esc(s)}</button>`).join("")}`;
+/* What is happening now: always real numbers from the planes on the globe */
+function overview() {
+  const count = {}; for (const f of traffic.flights) { const k = f.cs.slice(0, 3); if (AIRLINES[k]) count[k] = (count[k] || 0) + 1; }
+  const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 5), most = top[0]?.[1] || 1, home = findAirport("BOM"), next = home ? arriving(home).slice(0, 4) : [], head = (a, b) => `<h2 class="label flex justify-between border-b border-line pt-5 pb-2 text-muted"><span>${a}</span><span class="font-normal normal-case tracking-normal">${b}</span></h2>`;
+  $("now").innerHTML = head("Airlines in the air", "planes") + top.map(([k, n]) => `<button data-line="${k}" title="Show every ${esc(AIRLINES[k])} plane" class="group block w-full border-b border-line py-2 text-left text-base"><span class="flex justify-between gap-3"><span class="truncate transition-colors duration-200 group-hover:text-chart">${esc(AIRLINES[k])}</span><b>${n.toLocaleString("en-IN")}</b></span><span class="mt-1.5 block h-[3px] bg-line"><span class="block h-full bg-chart" style="width:${Math.max(2, n / most * 100)}%"></span></span></button>`).join("")
+    + head("Next into Mumbai", "likely") + (next.map(f => `<button data-flight="${esc(f.id)}" class="grid w-full grid-cols-[5.200rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-line py-2 text-left text-base transition-colors duration-200 hover:text-chart"><b>${esc(f.cs)}</b><span class="truncate text-[15px] text-muted">${esc(airline(f))}</span><span class="text-[15px]">${mins(f.eta)}</span></button>`).join("") || `<p class="py-2.5 text-[15px] text-muted">No planes seem to be coming in right now.</p>`);
+}
 
 /* The selected plane */
 function panel() {
-  const f = selected && traffic.byId.get(selected), box = $("plane"); box.hidden = !f; $("globe").style.bottom = f && innerWidth < 1024 ? "62%" : ""; globe.layout(); $("credit").style.right = f && innerWidth >= 1024 ? "350px" : ""; $("zoom").style.right = f && innerWidth >= 1024 ? "350px" : ""; $("tools").style.maxWidth = f && innerWidth >= 1024 ? "calc(100% - 430px)" : ""; if (!f) { shownId = null; return; } if (shownId !== f.id) { shownId = f.id; box.classList.remove("slide-in"); void box.offsetWidth; box.classList.add("slide-in"); }
+  const f = selected && traffic.byId.get(selected), box = $("plane"); box.hidden = !f; $("globe").style.bottom = f && innerWidth < 1024 ? "62%" : ""; globe.layout(); if (!f) { shownId = null; return; } if (shownId !== f.id) { shownId = f.id; box.classList.remove("slide-in"); void box.offsetWidth; box.classList.add("slide-in"); }
   const n = now(f), line = airline(f), r = info?.route, fits = r && info.route_fits, row = (a, b) => `<div class="flex justify-between gap-4 border-b border-line py-2.5"><dt class="label text-muted">${a}</dt><dd class="text-right font-bold">${b}</dd></div>`;
   const total = fits ? info.km_done + info.km_left : 0;
   box.innerHTML = `<div class="flex items-start justify-between gap-3"><div><h2 class="text-3xl">${esc(f.cs)}</h2><p class="mt-1">${line ? `<button data-line="${f.cs.slice(0, 3)}" class="link min-h-8 font-normal!" title="Show every ${esc(line)} plane">${esc(r?.airline || line)}</button>` : esc(r?.airline || "Airline unknown")}</p></div><button id="shut" class="-mt-1 -mr-2 size-11" aria-label="Close"><svg viewBox="0 0 20 20" class="mx-auto size-4" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17" stroke="currentColor" stroke-width="2"/></svg></button></div>
@@ -40,7 +46,7 @@ function draw() {
     ${a.warning ? `<p class="mt-2 text-[15px] text-minimum">${esc(a.warning)} This is a simple answer without AI.</p>` : ""}
     ${a.sources.filter(s => a.open === s.number).map(s => `<blockquote class="mt-3 bg-land p-4 settle text-[15px] leading-relaxed">${esc(s.text)}<footer class="mt-2"><a class="link" href="library.html#${esc(s.document.replace(/\.pdf$/, ""))}-${s.page}">${esc(s.document)}, page ${s.page}</a></footer></blockquote>`).join("")}
     ${a.steps.length ? `<details class="mt-3 text-[15px]"><summary class="text-muted">How it found this</summary><ol class="mt-2">${a.steps.map(s => `<li class="py-1">${TOOL[s.tool] || esc(s.tool)}${Object.values(s.input || {}).filter(Boolean).length ? `: ${esc(Object.values(s.input).filter(Boolean).join(", "))}` : ""}${s.count != null ? ` (${s.count} found)` : ""}${s.problem ? ` <span class="text-minimum">${esc(s.problem)}</span>` : ""}</li>`).join("")}</ol></details>` : ""}
-    ${a.scene?.view ? `<button data-show="${i}" class="link mt-2 min-h-9 text-[15px] font-normal!">Show on the globe</button>` : ""}`}</article>`).join("") : empty();
+    ${a.scene?.view ? `<button data-show="${i}" class="link mt-2 min-h-9 text-[15px] font-normal!">Show on the globe</button>` : ""}`}</article>`).join("") : "";
 }
 // Simple orders work at once, spoken or typed, without using the AI. Each returns what to say back.
 function order(q) {
@@ -65,7 +71,7 @@ async function run(q) {
   q = q.trim(); if (!q || busy) return ""; $("q").value = ""; hush(); const done = order(q); if (done) { if (!voice?.on) $("say").textContent = done; return done; }
   const f = findFlight(q); if (f) { clearAll(); select(f.id); return `Here is ${f.cs}.`; }
   const a = q.split(/\s+/).length < 4 && findAirport(q); if (a) { port(a); return `Here is ${a.city || a.name}.`; }
-  busy = true; $("send").disabled = true; const item = { q, wait: true, fresh: true, sources: [], steps: [] }; answers.unshift(item); draw(); $("log").scrollTop = 0; const id = ++turn;
+  busy = true; $("send").disabled = true; const item = { q, wait: true, fresh: true, sources: [], steps: [] }; answers.unshift(item); draw(); $("side").scrollTop = 0; const id = ++turn;
   try { Object.assign(item, await ask(q, { here, selected }), { wait: false, fresh: true }); } catch (e) { Object.assign(item, { wait: false, answer: e.message }); }
   busy = false; $("send").disabled = false; draw(); item.fresh = false; if (id === turn) show(item.scene); if ($("voice").checked && !voice?.on) say(item.answer); return item.answer;
 }
@@ -75,7 +81,7 @@ $("ask").addEventListener("submit", e => { e.preventDefault(); run($("q").value)
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.ask) run(t.dataset.ask); if (t.dataset.show) show(answers[+t.dataset.show].scene); if (t.id === "shut") select(null);
-  if ("follow" in t.dataset) followToggle();
+  if ("follow" in t.dataset) followToggle(); if (t.dataset.flight) { clearAll(); select(t.dataset.flight); }
   if (t.dataset.line) { const l = traffic.flights.filter(f => f.cs.startsWith(t.dataset.line)); globe.highlight(l.map(f => f.id)); globe.fly({ km: Math.max(globe.view.km, 6500) }); $("reset").hidden = false; $("say").textContent = `${plural(l.length, AIRLINES[t.dataset.line] + " plane")} highlighted.`; }
   if (t.dataset.n) { const a = answers[+t.closest("article").dataset.i]; a.open = a.open === +t.dataset.n ? null : +t.dataset.n; draw(); }
 });
@@ -93,8 +99,8 @@ addEventListener("keydown", e => { if (e.key.toLowerCase() === "v" && !e.ctrlKey
 try {
   const first = loadFlights(); first.catch(() => {}); await loadAirports(); globe = await createGlobe($("globe"), { onPick: f => select(f?.id), onAirport: port, center: w => !$("plane").hidden && innerWidth >= 1024 ? [(w - 330) / 2 / w, .5] : [.5, .5], lat: 21, lon: 78, km: 5200 });
   try { if (localStorage.getItem("satellite")) satellite(true); } catch {}
-  await first; globe.setFlights(traffic.flights); status();
+  await first; globe.setFlights(traffic.flights); status(); overview();
   const go = () => { const h = decodeURIComponent(location.hash.slice(1)); if (h === "ask") { let q = "", aloud = ""; try { q = sessionStorage.getItem("ask") || ""; sessionStorage.removeItem("ask"); aloud = sessionStorage.getItem("aloud"); sessionStorage.removeItem("aloud"); } catch {} if (q) run(q).then(text => { if (aloud) { if (!voice.on) say(text); $("say").textContent = "Press Speak to keep talking."; } }); } else if (h) { const f = findFlight(h); if (f) select(f.id); else { const a = findAirport(h); if (a) port(a); else $("say").textContent = `${h} is not on the map right now.`; } } };
   go(); addEventListener("hashchange", go);
-  setInterval(async () => { try { await loadFlights(); globe.setFlights(traffic.flights); if (selected && !traffic.byId.has(selected)) select(null); else panel(); } catch (e) { $("say").textContent = e.message; } status(); }, 125000); setInterval(status, 30000);
+  setInterval(async () => { try { await loadFlights(); globe.setFlights(traffic.flights); if (selected && !traffic.byId.has(selected)) select(null); else panel(); overview(); } catch (e) { $("say").textContent = e.message; } status(); }, 125000); setInterval(status, 30000);
 } catch (e) { $("status").textContent = /WebGL/i.test(e.message) ? "This browser cannot draw the globe. Try Chrome or Edge." : e.message; }
