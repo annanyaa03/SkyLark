@@ -15,7 +15,7 @@ const empty = () => `<p class="label pt-5 pb-1 text-muted">Try one of these</p>$
 
 /* The selected plane */
 function panel() {
-  const f = selected && traffic.byId.get(selected), box = $("plane"); box.hidden = !f; $("globe").style.bottom = f && innerWidth < 1024 ? "62%" : ""; globe.layout(); $("zoom").style.right = f && innerWidth >= 1024 ? "350px" : ""; $("tools").style.maxWidth = f && innerWidth >= 1024 ? "calc(100% - 430px)" : ""; if (!f) { shownId = null; return; } if (shownId !== f.id) { shownId = f.id; box.classList.remove("slide-in"); void box.offsetWidth; box.classList.add("slide-in"); }
+  const f = selected && traffic.byId.get(selected), box = $("plane"); box.hidden = !f; $("globe").style.bottom = f && innerWidth < 1024 ? "62%" : ""; globe.layout(); $("credit").style.right = f && innerWidth >= 1024 ? "350px" : ""; $("zoom").style.right = f && innerWidth >= 1024 ? "350px" : ""; $("tools").style.maxWidth = f && innerWidth >= 1024 ? "calc(100% - 430px)" : ""; if (!f) { shownId = null; return; } if (shownId !== f.id) { shownId = f.id; box.classList.remove("slide-in"); void box.offsetWidth; box.classList.add("slide-in"); }
   const n = now(f), line = airline(f), r = info?.route, fits = r && info.route_fits, row = (a, b) => `<div class="flex justify-between gap-4 border-b border-line py-2.5"><dt class="label text-muted">${a}</dt><dd class="text-right font-bold">${b}</dd></div>`;
   const total = fits ? info.km_done + info.km_left : 0;
   box.innerHTML = `<div class="flex items-start justify-between gap-3"><div><h2 class="text-3xl">${esc(f.cs)}</h2><p class="mt-1">${line ? `<button data-line="${f.cs.slice(0, 3)}" class="link min-h-8 font-normal!" title="Show every ${esc(line)} plane">${esc(r?.airline || line)}</button>` : esc(r?.airline || "Airline unknown")}</p></div><button id="shut" class="-mt-1 -mr-2 size-11" aria-label="Close"><svg viewBox="0 0 20 20" class="mx-auto size-4" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17" stroke="currentColor" stroke-width="2"/></svg></button></div>
@@ -45,6 +45,8 @@ function draw() {
 // Simple orders work at once, spoken or typed, without using the AI. Each returns what to say back.
 function order(q) {
   const s = q.toLowerCase().replace(/[.,!?]/g, "").replace(/^(please|can you|could you|now) /, "").trim(); let m;
+  if (/^((show|turn on|switch to) )?(me )?(the )?satellite( view| map)?( on)?$/.test(s)) { satellite(true); return "Satellite view."; }
+  if (/^((show|switch to|back to) )?(me )?(the )?(normal|dark|plain) (view|map)$|^(turn off|hide) (the )?satellite( view)?$|^satellite( view)? off$/.test(s)) { satellite(false); return "Normal map."; }
   if (/^zoom in/.test(s)) { globe.zoom(1 / 2); return "Zooming in."; }
   if (/^zoom out/.test(s)) { globe.zoom(2); return "Zooming out."; }
   if (/^(show|bring back) (me )?(all|every)( the)? (planes?|flights?)$|^(reset|clear)$/.test(s)) { clearAll(); globe.fly({ km: 5200 }); return "Showing all planes."; }
@@ -79,6 +81,8 @@ document.addEventListener("click", e => {
 });
 $("in").onclick = () => globe.zoom(1 / 1.5); $("out").onclick = () => globe.zoom(1.5);
 $("night").onchange = $("ports").onchange = () => globe.options({ night: $("night").checked, airports: $("ports").checked });
+async function satellite(on) { $("sat").checked = on; $("credit").hidden = !on; try { localStorage.setItem("satellite", on ? "1" : ""); } catch {} try { await globe.satellite(on); } catch (e) { $("sat").checked = false; $("credit").hidden = true; $("say").textContent = e.message; } }
+$("sat").onchange = () => satellite($("sat").checked);
 $("ahead").oninput = () => lookAhead(+$("ahead").value);
 $("reset").onclick = clearAll;
 $("voice").onchange = () => { if (!$("voice").checked) hush(); };
@@ -88,6 +92,7 @@ addEventListener("keydown", e => { if (e.key.toLowerCase() === "v" && !e.ctrlKey
 
 try {
   const first = loadFlights(); first.catch(() => {}); await loadAirports(); globe = await createGlobe($("globe"), { onPick: f => select(f?.id), onAirport: port, center: w => !$("plane").hidden && innerWidth >= 1024 ? [(w - 330) / 2 / w, .5] : [.5, .5], lat: 21, lon: 78, km: 5200 });
+  try { if (localStorage.getItem("satellite")) satellite(true); } catch {}
   await first; globe.setFlights(traffic.flights); status();
   const go = () => { const h = decodeURIComponent(location.hash.slice(1)); if (h === "ask") { let q = "", aloud = ""; try { q = sessionStorage.getItem("ask") || ""; sessionStorage.removeItem("ask"); aloud = sessionStorage.getItem("aloud"); sessionStorage.removeItem("aloud"); } catch {} if (q) run(q).then(text => { if (aloud) { if (!voice.on) say(text); $("say").textContent = "Press Speak to keep talking."; } }); } else if (h) { const f = findFlight(h); if (f) select(f.id); else { const a = findAirport(h); if (a) port(a); else $("say").textContent = `${h} is not on the map right now.`; } } };
   go(); addEventListener("hashchange", go);

@@ -20,7 +20,7 @@ function lines(sets, color, r) {
   const p = new Float32Array(sets.reduce((n, s) => n + s.length * 3, 0)); let n = 0;
   const put = (lon, lat) => { const c = Math.cos(lat * D) * r; p[n++] = c * Math.sin(lon * D); p[n++] = Math.sin(lat * D) * r; p[n++] = c * Math.cos(lon * D); };
   sets.forEach(s => { for (let i = 0; i + 3 < s.length; i += 2) { if (Math.abs(s[i]) > 179.9 && Math.abs(s[i + 2]) > 179.9) continue; put(s[i], s[i + 1]); put(s[i + 2], s[i + 3]); } });
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p.subarray(0, n), 3)); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color }));
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p.subarray(0, n), 3)); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true }));
 }
 
 export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}, spin = false, center = () => [.5, .5], lat = 20, lon = 78, km = 12000 } = {}) {
@@ -33,9 +33,9 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
 
   const texture = new THREE.CanvasTexture(paint(world, Math.min(4096, renderer.capabilities.maxTextureSize))); texture.anisotropy = 4; texture.generateMipmaps = true; await rest();
   const surface = new THREE.ShaderMaterial({
-    uniforms: { map: { value: texture }, sun: { value: sun() }, night: { value: 1 }, eye: { value: new THREE.Vector3() } },
+    uniforms: { map: { value: texture }, sun: { value: sun() }, night: { value: 1 }, eye: { value: new THREE.Vector3() }, photo: { value: null }, sat: { value: 0 }, close: { value: null }, area: { value: new THREE.Vector4(0, 0, 1, 1) }, near: { value: 0 } },
     vertexShader: "varying vec2 u; varying vec3 n, w; void main(){ u = uv; w = (modelMatrix * vec4(position, 1.)).xyz; n = normalize(w); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: "uniform sampler2D map; uniform vec3 sun; uniform float night; uniform vec3 eye; varying vec2 u; varying vec3 n, w; void main(){ float d = smoothstep(-.12, .1, dot(normalize(n), sun)); vec3 c = texture2D(map, u).rgb; vec3 v = normalize(eye - w); float rim = pow(1. - max(0., dot(normalize(n), v)), 3.2); gl_FragColor = vec4(mix(c * mix(vec3(1.), vec3(.50, .54, .62), night), c, d) + vec3(.16, .36, .44) * rim * .55, 1.); }",
+    fragmentShader: "uniform sampler2D map, photo, close; uniform vec3 sun; uniform float night, sat, near; uniform vec4 area; uniform vec3 eye; varying vec2 u; varying vec3 n, w; void main(){ float d = smoothstep(-.12, .1, dot(normalize(n), sun)); vec3 c = texture2D(map, u).rgb; if (sat > 0.) { vec3 s = texture2D(photo, u).rgb; vec2 q = (u - area.xy) / area.zw, m = smoothstep(vec2(0.), vec2(.06), q) * smoothstep(vec2(0.), vec2(.06), 1. - q); s = mix(s, texture2D(close, q).rgb, near * m.x * m.y); c = mix(c, s * .86, sat); } vec3 v = normalize(eye - w); float rim = pow(1. - max(0., dot(normalize(n), v)), 3.2); gl_FragColor = vec4(mix(c * mix(vec3(1.), vec3(.50, .54, .62), night), c, d) + vec3(.16, .36, .44) * rim * .55, 1.); }",
   });
   const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 80), surface); ball.rotation.y = -Math.PI / 2; scene.add(ball);
   const coast = lines(world.land.flat(), "#54727f", R * 1.0006); await rest(); const border = lines(world.borders, "#344f5c", R * 1.0006); scene.add(border, coast); await rest();
@@ -63,7 +63,7 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
       }`,
     fragmentShader: "varying vec3 c; void main(){ gl_FragColor = vec4(c, 1.); }",
   });
-  let planes = null, blend = 1, follow = false, flights = [], lit = null, chosen = null, unit = new Float32Array(0), route = null, path = [], hover = null, mark = null, opts = { night: true, airports: true };
+  let planes = null, blend = 1, follow = false, flights = [], lit = null, chosen = null, unit = new Float32Array(0), route = null, path = [], hover = null, mark = null, opts = { night: true, airports: true, satellite: false };
 
   let stirred = 0; const stir = () => stirred = performance.now();   // something changed, so draw at full speed for a moment
   function setFlights(list) {
@@ -80,6 +80,24 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
     stir(); if (!planes) return; const b = planes.geometry.attributes.b;
     flights.forEach((f, i) => b.array.set([f.t - start, f.id === chosen ? 2 : lit?.has(f.id) ? (CODES[f.squawk] ? 3 : 1) : lit || chosen ? -1 : CODES[f.squawk] ? 3 : 0], i * 2)); b.needsUpdate = true;
   }
+
+  /* Satellite view: a NASA picture of the whole Earth, and a sharper NASA picture of the part on screen when you are close */
+  const U = surface.uniforms, blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true; U.photo.value = U.close.value = blank;
+  const loader = new THREE.TextureLoader(); let photo = null, shown = null, asked = "", clear = 0;
+  const smooth = t => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; };
+  async function satellite(on) {
+    opts.satellite = on; stir(); if (!on) return; photo ||= loader.loadAsync("earth.jpg");
+    try { const t = await photo; t.anisotropy = 4; U.photo.value = t; stir(); } catch { photo = null; opts.satellite = false; throw new Error("The satellite picture could not be loaded."); }
+  }
+  const zoomed = setInterval(() => {
+    if (!opts.satellite || hop || fingers.size || !seen) return; if (view.km > 4200) { clear = 0; return; }
+    const tall = Math.min(38, view.km * Math.tan(16 * D) / 111 * 1.5 + .15), wide = tall * W / H / Math.max(.2, Math.cos(view.lat * D)), lon = ((view.lon + 180) % 360 + 360) % 360 - 180, lat = view.lat;
+    if (shown && Math.abs(shown.lat - lat) < shown.tall * .22 && Math.abs(shown.lon - lon) < shown.wide * .22 && shown.tall / tall < 1.6 && tall / shown.tall < 1.15) { clear = 1; return; }
+    const box = [Math.max(-180, lon - wide), Math.max(-90, lat - tall), Math.min(180, lon + wide), Math.min(90, lat + tall)], ratio = (box[2] - box[0]) / (box[3] - box[1]), h = Math.round(ratio > 1.6 ? 1600 / ratio : 1000), key = box.map(n => n.toFixed(2)).join(); if (key === asked) return; asked = key;
+    loader.load(`https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=BlueMarble_ShadedRelief_Bathymetry&STYLES=&SRS=EPSG:4326&FORMAT=image/jpeg&WIDTH=${Math.round(h * ratio)}&HEIGHT=${h}&BBOX=${box.map(n => n.toFixed(4)).join()}`, t => {
+      if (key !== asked) { t.dispose(); return; } if (U.close.value !== blank) U.close.value.dispose(); U.close.value = smooth(t); U.area.value.set((box[0] + 180) / 360, (box[1] + 90) / 180, (box[2] - box[0]) / 360, (box[3] - box[1]) / 180); shown = { lat, lon, tall, wide }; U.near.value = 0; clear = 1; stir();
+    }, undefined, () => {});   // without the sharper picture, the picture of the whole Earth stays
+  }, 600);
 
   /* Camera */
   const view = { lat, lon, km: still ? km : km * 1.35 }, goal = { lat, lon, km }; let hop = null, push = [0, 0], touched = false, W = 1, H = 1;
@@ -160,7 +178,7 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
   const eyes = new IntersectionObserver(e => seen = e[0].isIntersecting); eyes.observe(box);
   function frame(t) {
     if (!alive) return; if (!seen && !box.classList.contains("loading")) { last = t; requestAnimationFrame(frame); return; }   // scrolled out of view
-    const moving = (spin && !touched && !still) || fingers.size || push[0] || push[1] || hop || blend < 1 || Math.abs(goal.lat - view.lat) + Math.abs(goal.lon - view.lon) > view.km * 2e-6 || Math.abs(goal.km / view.km - 1) > .001 || Math.abs(time.ahead * 60 - ahead) > 1 || t - stirred < 400;
+    const moving = (spin && !touched && !still) || Math.abs((opts.satellite ? 1 : 0) - U.sat.value) > .01 || Math.abs(clear - U.near.value) > .01 || fingers.size || push[0] || push[1] || hop || blend < 1 || Math.abs(goal.lat - view.lat) + Math.abs(goal.lon - view.lon) > view.km * 2e-6 || Math.abs(goal.km / view.km - 1) > .001 || Math.abs(time.ahead * 60 - ahead) > 1 || t - stirred < 400;
     if (!moving && t - last < 80) { requestAnimationFrame(frame); return; }   // nothing is moving much: save the graphics card and the battery
     if (moving && t - last < 200) { slow += t - last; if (++count === 24) { const pr = renderer.getPixelRatio(); if (slow / count > 26 && pr > .8) { renderer.setPixelRatio(Math.max(.8, pr * .8)); size(); } slow = count = 0; } }   // a slow computer gets a slightly softer picture instead of a jerky one
     const dt = Math.min(.1, (t - last) / 1000); last = t; if (spin && !touched && !still) goal.lon += dt * 2.2;
@@ -174,6 +192,7 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
     }
     camera.position.copy(vec(view.lat, view.lon, R + view.km * KM)); camera.near = Math.max(.05, view.km * KM * .3); camera.far = R * 2 + view.km * KM + 50; camera.updateProjectionMatrix(); camera.lookAt(0, 0, 0);
     material.uniforms.now.value = Date.now() / 1000 - start; material.uniforms.px.value = 2 * Math.tan(16 * D) / H; material.uniforms.size.value = Math.max(4.6, Math.min(13, 15 - Math.log(view.km / 300) * 2.7));
+    const has = opts.satellite && U.photo.value !== blank ? 1 : 0, ease = still ? 1 : 1 - Math.exp(-dt * 5); U.sat.value += (has - U.sat.value) * ease; if (Math.abs(has - U.sat.value) < .01) U.sat.value = has; U.near.value += (clear - U.near.value) * ease; coast.material.opacity = 1 - U.sat.value * .75; border.material.opacity = 1 - U.sat.value * .35;
     border.visible = view.km < 14000; if (pointer && !fingers.size && t - looked > 90) { looked = t; hover = nearest(...pointer); el.style.cursor = hover ? "pointer" : "grab"; }
     surface.uniforms.eye.value.copy(camera.position); lights.material.uniforms.scale.value = renderer.getPixelRatio() * Math.max(.5, Math.min(1.3, 3600 / view.km)); renderer.render(scene, camera); if (box.classList.contains("loading")) box.classList.remove("loading"); draw(); requestAnimationFrame(frame);
   }
@@ -181,7 +200,7 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
   const clock = setInterval(() => surface.uniforms.sun.value = sun(), 60000);
 
   return {
-    setFlights, view, layout: size,
+    setFlights, view, layout: size, satellite,
     highlight(ids) { lit = ids?.length ? new Set(ids) : null; colour(); },
     select(id, info) { chosen = id || null; route = info?.route && info.route_fits ? info.route : null; path = info?.path || []; colour(); },
     fly(o) {
@@ -189,6 +208,6 @@ export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}
       hop = { t: 0, lat: view.lat, lon: view.lon, km: view.km, time: Math.min(2.6, .9 + a / 45), rise: Math.max(0, Math.min(9000, a * 95) - Math.max(view.km, goal.km)) };
     }, follow(on) { follow = on; hop = null; }, zoom(k) { touched = true; hop = null; aim({ km: goal.km * k }); }, mark(m) { mark = m; stir(); },
     options(o) { stir(); Object.assign(opts, o); surface.uniforms.night.value = opts.night ? 1 : 0; },
-    destroy() { alive = false; clearInterval(clock); ro.disconnect(); eyes.disconnect(); renderer.dispose(); },
+    destroy() { alive = false; clearInterval(clock); clearInterval(zoomed); ro.disconnect(); eyes.disconnect(); renderer.dispose(); },
   };
 }

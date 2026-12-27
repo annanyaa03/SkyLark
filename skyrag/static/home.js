@@ -11,8 +11,19 @@ async function pick(f) {
 function go(q, aloud) { try { sessionStorage.setItem("ask", q); if (aloud) sessionStorage.setItem("aloud", "1"); } catch {} location.href = "globe.html#ask"; }
 $("ask").addEventListener("submit", e => { e.preventDefault(); go($("q").value.trim() || $("q").placeholder); });
 createVoice({ button: $("mic"), canvas: $("wave"), status: $("say"), once: true, heard: t => $("q").value = t, run: async t => go(t, true) });
+let satOn = false;
+try { satOn = !!localStorage.getItem("satellite"); } catch {}
+async function satellite(on) {
+  satOn = on;
+  $("sat").textContent = on ? "Normal map" : "Satellite view";
+  $("sat").setAttribute("aria-pressed", on);
+  try { localStorage.setItem("satellite", on ? "1" : ""); } catch {}
+  try { await globe?.satellite(on); } catch (e) { $("pick").textContent = e.message; }
+}
+$("sat").onclick = () => satellite(!satOn);
 try {
   const first = loadFlights(); first.catch(() => {}); await loadAirports();
   globe = await createGlobe($("globe"), { spin: true, onPick: pick, center: w => w >= 900 ? [.76, .5] : [.5, .5], lat: 18, lon: 70, km: innerWidth >= 1024 ? 12500 : 14500 });
+  if (satOn) satellite(true);
   await first; globe.setFlights(traffic.flights); status(); setInterval(async () => { try { await loadFlights(); globe.setFlights(traffic.flights); status(); } catch {} }, 125000);
 } catch (e) { $("status").textContent = /WebGL/i.test(e.message) ? "This browser cannot draw the globe. Try Chrome or Edge." : e.message; }
