@@ -134,6 +134,47 @@ def remove(name: str):
     return library()
 
 
+_TTS_CACHE: dict[tuple[str, str, str], bytes] = {}
+_TTS_VOICES = {
+    "en-US-GuyNeural",
+    "en-US-AndrewNeural",
+    "en-US-BrianNeural",
+    "en-US-AriaNeural",
+    "en-US-AvaNeural",
+    "en-IN-PrabhatNeural",
+    "en-IN-NeerjaNeural",
+}
+
+
+@app.get("/api/tts")
+async def tts(text: str, voice: str = "en-US-GuyNeural", rate: str = "+12%"):
+    clean = text.strip()
+    if not clean or len(clean) > 600:
+        raise HTTPException(400, "Invalid text length.")
+    chosen = voice if voice in _TTS_VOICES else "en-US-GuyNeural"
+    safe_rate = rate if len(rate) <= 6 and rate.endswith("%") and rate[0] in "+-" else "+12%"
+    key = (chosen, safe_rate, clean)
+    audio = _TTS_CACHE.get(key)
+    if audio is None:
+        try:
+            import edge_tts
+            comm = edge_tts.Communicate(clean, chosen, rate=safe_rate)
+            chunks = bytearray()
+            async for chunk in comm.stream():
+                if chunk.get("type") == "audio":
+                    chunks.extend(chunk["data"])
+            if not chunks:
+                raise RuntimeError("Empty audio stream")
+            audio = bytes(chunks)
+            if len(_TTS_CACHE) >= 64:
+                _TTS_CACHE.pop(next(iter(_TTS_CACHE)))
+            _TTS_CACHE[key] = audio
+        except Exception as e:
+            log.warning("TTS failed: %s", e)
+            raise HTTPException(503, "Neural TTS unavailable.")
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=3600"})
+
+
 app.mount("/documents", StaticFiles(directory="data/documents"))
 app.mount("/", StaticFiles(directory="static", html=True))   # must come after the API routes
 
