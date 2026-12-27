@@ -76,7 +76,7 @@ async function showOrb(name) { if (!await satellites(true, false)) return; const
 /* Hand control */
 async function handControl(on) {
   if (!on) { hand?.stop(); return; }
-  if (!hand) { const { createHand } = await import("./hand.js"); hand = createHand({ canvas: $("handView"), status: t => { if ($("handSay").textContent !== t) $("handSay").textContent = t; }, turn: (x, y) => globe.drag(x, y), zoom: k => globe.zoom(k), stopped: why => { $("hand").hidden = true; $("handOn").textContent = "Control with your hand"; if (why) $("say").textContent = why; } }); }
+  if (!hand) { const { createHand } = await import("./hand.js"); hand = createHand({ canvas: $("handView"), status: t => { if ($("handSay").textContent !== t) $("handSay").textContent = t; }, turn: (x, y) => globe.drag(x, y), zoom: factor => globe.zoom(factor), stopped: why => { globe.setZoomDir(0); $("hand").hidden = true; $("handOn").textContent = "Control with your hand"; if (why) $("say").textContent = why; } }); }
   $("hand").hidden = false; if (innerWidth < 1024) $("globe").scrollIntoView({ block: "start", behavior: "smooth" }); $("handOn").textContent = "Stop hand control"; hand.start();
 }
 $("handOn").onclick = () => handControl(!hand?.on); $("handOff").onclick = () => handControl(false);
