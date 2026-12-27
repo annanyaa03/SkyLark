@@ -57,6 +57,15 @@ export async function loadFlights() {
   traffic.byId = new Map(traffic.flights.map(f => [f.id, f]));
   return traffic;
 }
+// New planes about every two minutes, and only while the page is being looked at, because each update costs OpenSky credits.
+// The server may show its last recording first and fetch live planes in the background, so a recording is checked again soon.
+export function keepFresh(update, failed = () => {}) {
+  let last = Date.now(), soon = traffic.mode === "saved" ? [8, 25, 60] : [];
+  setInterval(async () => {
+    const wait = (soon[0] || 125) * 1000; if (document.hidden || Date.now() - last < wait) return; if (soon.length) soon = soon.slice(1); else last = Date.now(); if (!soon.length) last = Date.now();
+    try { await loadFlights(); if (traffic.mode === "live") { soon = []; last = Date.now(); } update(); } catch (e) { failed(e); }
+  }, 2000);
+}
 export const AIRLINES = { IGO: "IndiGo", AIC: "Air India", AXB: "Air India Express", SEJ: "SpiceJet", AKJ: "Akasa Air", UAE: "Emirates", QTR: "Qatar Airways", ETD: "Etihad", SVA: "Saudia", FDB: "flydubai", SIA: "Singapore Airlines", THA: "Thai Airways", MAS: "Malaysia Airlines", AXM: "AirAsia", CPA: "Cathay Pacific", ANA: "ANA", JAL: "Japan Airlines", KAL: "Korean Air", CCA: "Air China", CES: "China Eastern", CSN: "China Southern", QFA: "Qantas", ANZ: "Air New Zealand", BAW: "British Airways", VIR: "Virgin Atlantic", DLH: "Lufthansa", AFR: "Air France", KLM: "KLM", THY: "Turkish Airlines", SWR: "Swiss", IBE: "Iberia", RYR: "Ryanair", EZY: "easyJet", AAL: "American Airlines", DAL: "Delta", UAL: "United", SWA: "Southwest", JBU: "JetBlue", ACA: "Air Canada", TAM: "LATAM", ETH: "Ethiopian Airlines", ALK: "SriLankan", FDX: "FedEx", UPS: "UPS" };
 const TICKET = { "6E": "IGO", AI: "AIC", IX: "AXB", SG: "SEJ", QP: "AKJ", EK: "UAE", QR: "QTR", EY: "ETD", SQ: "SIA", BA: "BAW", LH: "DLH", AF: "AFR", AA: "AAL", DL: "DAL", UA: "UAL" };
 export const airline = f => AIRLINES[f.cs.slice(0, 3)] || "";
@@ -81,7 +90,7 @@ export async function details(id) {
 }
 export const MODES = demo ? { simulated: ["Simulated", "Simulated planes for this preview. The live version shows real ones."], none: ["", "Loading planes…"] } : {
   live: ["Live", "Live planes from the OpenSky Network."],
-  saved: ["Recording", "A recording of real traffic. Live data is not available right now."],
+  saved: ["Recording", "A recording of real traffic, shown until live planes arrive."],
   simulated: ["Simulated", "Simulated planes. Live data is not available right now."],
   none: ["", "Loading planes…"],
 };

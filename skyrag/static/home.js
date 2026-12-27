@@ -1,4 +1,4 @@
-import { $, esc, loadAirports, loadFlights, traffic, MODES, airline, details, feet, kmh, plural } from "./data.js";
+import { $, esc, loadAirports, loadFlights, keepFresh, traffic, MODES, airline, details, feet, kmh, plural } from "./data.js";
 import { createGlobe } from "./globe.js";
 import { createVoice } from "./voice.js";
 let globe, turn = 0;
@@ -44,5 +44,5 @@ try {
   const first = loadFlights(); first.catch(() => {}); await loadAirports();
   globe = await createGlobe($("globe"), { spin: true, onPick: pick, onSatellite: pickOrb, center: w => w >= 900 ? [.76, .5] : [.5, .5], lat: 18, lon: 70, km: innerWidth >= 1024 ? 12500 : 14500 });
   let saved = ""; try { saved = localStorage.getItem("satellite"); } catch {} if (saved || sat) satellite(true);
-  await first; globe.setFlights(traffic.flights); status(); setInterval(async () => { try { await loadFlights(); globe.setFlights(traffic.flights); status(); } catch {} }, 125000);
+  await first; globe.setFlights(traffic.flights); status(); keepFresh(() => { globe.setFlights(traffic.flights); status(); });
 } catch (e) { $("status").textContent = /WebGL/i.test(e.message) ? "This browser cannot draw the globe. Try Chrome or Edge." : e.message; }

@@ -1,4 +1,4 @@
-import { $, esc, demo, api, airports, loadAirports, loadFlights, traffic, MODES, airline, feet, plural, mins, now, findAirport, near, arriving, leaving, distance, bearing } from "./data.js";
+import { $, esc, demo, api, airports, loadAirports, loadFlights, keepFresh, traffic, MODES, airline, feet, plural, mins, now, findAirport, near, arriving, leaving, distance, bearing } from "./data.js";
 const D = Math.PI / 180, cv = $("radar"), g = cv.getContext("2d"), RANGE = 150; const still = matchMedia("(prefers-reduced-motion: reduce)").matches; let here = null, lists = { in: [], out: [], near: [] }, hover = null, spots = [], around = [];
 const QUICK = ["BOM", "DEL", "BLR", "PNQ", "HYD", "DXB", "LHR"], POINTS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
 
@@ -52,5 +52,5 @@ $("quick").addEventListener("click", e => { if (e.target.dataset.code) open(find
 try {
   const first = loadFlights(); first.catch(() => {}); await loadAirports(); $("names").innerHTML = airports.filter(a => a.large).map(a => `<option value="${esc(a.city || a.name)} (${a.iata})">`).join(""); $("quick").innerHTML = QUICK.map(c => `<button data-code="${c}" class="min-h-9 text-left text-base transition-colors duration-200 hover:text-chart aria-[current=true]:font-semibold aria-[current=true]:text-chart">${esc(findAirport(c).city)}</button>`).join("");
   await first; const pick = () => findAirport(location.hash.slice(1) || "BOM") || findAirport("BOM"); open(pick(), !!location.hash); addEventListener("hashchange", () => open(pick(), false)); requestAnimationFrame(draw);
-  setInterval(update, 5000); setInterval(() => loadFlights().then(update).catch(() => {}), 125000);
+  setInterval(update, 5000); keepFresh(update);
 } catch (e) { $("status").textContent = e.message; }

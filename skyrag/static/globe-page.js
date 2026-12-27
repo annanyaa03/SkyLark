@@ -1,4 +1,4 @@
-import { $, esc, clock, AIRLINES, loadAirports, loadFlights, traffic, MODES, CODES, airline, details, feet, kmh, plural, mins, arriving, findAirport, findFlight, now } from "./data.js";
+import { $, esc, clock, AIRLINES, loadAirports, loadFlights, keepFresh, traffic, MODES, CODES, airline, details, feet, kmh, plural, mins, arriving, findAirport, findFlight, now } from "./data.js";
 import { ask, answerHTML } from "./assistant.js";
 import { createGlobe } from "./globe.js";
 import { createVoice, say, hush } from "./voice.js";
@@ -154,6 +154,5 @@ try {
   await first; globe.setFlights(traffic.flights); status(); overview();
   const go = () => { const h = decodeURIComponent(location.hash.slice(1)); if (h === "ask") { let q = "", aloud = ""; try { q = sessionStorage.getItem("ask") || ""; sessionStorage.removeItem("ask"); aloud = sessionStorage.getItem("aloud"); sessionStorage.removeItem("aloud"); } catch {} if (q) run(q).then(text => { if (aloud) { if (!voice.on) say(text); $("say").textContent = "Press Speak to keep talking."; } }); } else if (/^satellite-\d+$/.test(h)) { satellites(true, false).then(ok => { const s = ok && space.all.get(+h.slice(10)); if (s) { kinds.add(s.kind); drawKinds(); pickOrb(s); } }); } else if (h) { const f = findFlight(h); if (f) select(f.id); else { const a = findAirport(h); if (a) port(a); else $("say").textContent = `${h} is not on the map right now.`; } } };
   go(); addEventListener("hashchange", go);
-  const again = async () => { try { await loadFlights(); globe.setFlights(traffic.flights); status(); overview(); } catch {} }; if (traffic.mode === "saved") { setTimeout(again, 7000); setTimeout(() => traffic.mode === "saved" && again(), 25000); }   // the recording shows at once, live planes follow
-  setInterval(async () => { try { await loadFlights(); globe.setFlights(traffic.flights); if (selected && !traffic.byId.has(selected)) select(null); else panel(); overview(); } catch (e) { $("say").textContent = e.message; } status(); }, 125000); setInterval(status, 30000);
+  keepFresh(() => { globe.setFlights(traffic.flights); if (selected && !traffic.byId.has(selected)) select(null); else panel(); overview(); status(); }, e => { $("say").textContent = e.message; }); setInterval(status, 30000);
 } catch (e) { $("status").textContent = /WebGL/i.test(e.message) ? "This browser cannot draw the globe. Try Chrome or Edge." : e.message; }
