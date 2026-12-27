@@ -255,6 +255,9 @@
   .top-\[196px\] {
     top: 196px;
   }
+  .top-\[352px\] {
+    top: 352px;
+  }
   .right-5 {
     right: calc(var(--spacing) * 5);
   }
@@ -613,6 +616,12 @@
   .bg-ground {
     background-color: var(--color-ground);
   }
+  .bg-ground\/70 {
+    background-color: color-mix(in srgb, #0c161d 70%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-ground) 70%, transparent);
+    }
+  }
   .bg-ground\/85 {
     background-color: color-mix(in srgb, #0c161d 85%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -933,9 +942,6 @@
       text-decoration-line: underline;
     }
   }
-  .aria-pressed\:bg-chart\![aria-pressed="true"] {
-    background-color: var(--color-chart) !important;
-  }
   .aria-\[current\=true\]\:font-semibold[aria-current="true"] {
     --tw-font-weight: var(--font-weight-semibold);
     font-weight: var(--font-weight-semibold);
@@ -1080,11 +1086,14 @@
     .lg\:bottom-4 {
       bottom: calc(var(--spacing) * 4);
     }
+    .lg\:bottom-11 {
+      bottom: calc(var(--spacing) * 11);
+    }
     .lg\:bottom-12 {
       bottom: calc(var(--spacing) * 12);
     }
-    .lg\:bottom-14 {
-      bottom: calc(var(--spacing) * 14);
+    .lg\:bottom-24 {
+      bottom: calc(var(--spacing) * 24);
     }
     .lg\:left-auto {
       left: auto;
@@ -1161,9 +1170,6 @@
     .lg\:justify-center {
       justify-content: center;
     }
-    .lg\:justify-end {
-      justify-content: flex-end;
-    }
     .lg\:gap-16 {
       gap: calc(var(--spacing) * 16);
     }
@@ -1173,8 +1179,14 @@
     .lg\:rounded-tl-\[3px\] {
       border-top-left-radius: 3px;
     }
+    .lg\:bg-transparent {
+      background-color: transparent;
+    }
     .lg\:p-0 {
       padding: 0px;
+    }
+    .lg\:px-0 {
+      padding-inline: 0px;
     }
     .lg\:pt-0 {
       padding-top: 0px;

@@ -6,10 +6,10 @@ let sat = false;
 let inSpace = false, space = null, orb = null, hand = null;
 const status = () => { if (inSpace) { $("status").textContent = `${space.ofKinds(SHOWN).length} satellites. Positions are worked out from their orbits.${sat ? " Satellite pictures: NASA." : ""}`; return; } if (traffic.mode !== "none") $("status").textContent = `${plural(traffic.flights.length, "plane")}. ${MODES[traffic.mode][1]}${sat ? " Satellite pictures: NASA." : ""}`; };
 async function satellite(on) {   // the choice is shared with the Globe page
-  sat = on; $("sat").setAttribute("aria-pressed", on); document.body.classList.toggle("photo", on); status(); try { localStorage.setItem("satellite", on ? "1" : ""); } catch {}
+  sat = on; $("sat").checked = on; document.body.classList.toggle("photo", on); status(); try { localStorage.setItem("satellite", on ? "1" : ""); } catch {}
   try { await globe?.satellite(on); } catch (e) { await satellite(false); $("pick").textContent = e.message; }
 }
-$("sat").onclick = () => satellite(!sat);
+$("sat").onchange = () => satellite($("sat").checked);
 
 /* Planes or satellites */
 const SHOWN = new Set(["stations", "starlink"]), HINT = { planes: "Turn the globe and select a plane.", satellites: "Turn the globe and select a satellite." };
