@@ -9,6 +9,8 @@ const LIKED = [/natural.*(india|en-in)/i, /neerja|prabhat/i, /google uk english 
 export function voices() { const l = (synth?.getVoices() || []).filter(v => /^en/i.test(v.lang)), score = v => { const i = LIKED.findIndex(r => r.test(v.name + " " + v.lang)); return i < 0 ? 50 : i; }; return l.sort((a, b) => score(a) - score(b)); }
 export function chosenVoice() { let name = ""; try { name = localStorage.getItem("voice"); } catch {} const l = voices(); return l.find(v => v.name === name) || l[0] || null; }
 synth?.getVoices();   // Chrome loads its list only after the first request
+// The list of voices can arrive a moment after the page. Waits for it, but not for long.
+export const voicesReady = () => new Promise(r => { if (!synth || voices().length) { r(); return; } synth.addEventListener?.("voiceschanged", r, { once: true }); setTimeout(r, 700); });
 export function say(text, done = () => {}, { rate = 1.12, pitch = 1.04 } = {}) {
   if (!synth || !text) { done(); return; }
   synth.cancel(); let over = false; const end = () => { if (!over) { over = true; clearTimeout(limit); done(); } };
