@@ -5,19 +5,78 @@ const synth = window.speechSynthesis, still = matchMedia("(prefers-reduced-motio
 // Make an answer sound natural: flight codes one letter at a time, units as words
 const spoken = t => t.replace(/\s*\[\d+\]/g, "").replace(/\b([A-Z]{3})(\d{1,4})([A-Z]?)\b/g, (m, a, b, c) => [...a, ...b, ...c].join(" ")).replace(/km\/h/g, "kilometres an hour").replace(/\bkm\b/g, "kilometres").replace(/\bft\b/g, "feet").replace(/\bmin\b/g, "minutes");
 // The best voice this computer has. The visitor's own choice, made on the show's first screen, comes first.
-const LIKED = [/natural.*(india|en-in)/i, /neerja|prabhat/i, /google uk english female/i, /google us english/i, /natural/i, /google uk english male/i, /heera|zira|aria|jenny/i];
+// Prioritize Microsoft Guy (en-US-GuyNeural) first, then other high-quality neural / natural voices.
+const LIKED = [
+  /en-us-guyneural/i,
+  /guy.*(online|natural)/i,
+  /\bguy\b/i,
+  /online \(natural\).*(en-in|india|neerja|prabhat)/i,
+  /natural.*(neerja|prabhat|india|en-in)/i,
+  /online \(natural\).*(ava|andrew|emma|brian|aria|jenny|ryan|sonia|libby)/i,
+  /online \(natural\)/i,
+  /multilingual.*(online|natural)/i,
+  /natural/i,
+  /google uk english male/i,
+  /google uk english female/i,
+  /google us english/i,
+  /neerja|prabhat|aria|jenny|ryan|sonia|ava|andrew|emma|brian/i,
+  /heera|zira|david|mark/i,
+];
 export function voices() { const l = (synth?.getVoices() || []).filter(v => /^en/i.test(v.lang)), score = v => { const i = LIKED.findIndex(r => r.test(v.name + " " + v.lang)); return i < 0 ? 50 : i; }; return l.sort((a, b) => score(a) - score(b)); }
 export function chosenVoice() { let name = ""; try { name = localStorage.getItem("voice"); } catch {} const l = voices(); return l.find(v => v.name === name) || l[0] || null; }
 synth?.getVoices();   // Chrome loads its list only after the first request
 // The list of voices can arrive a moment after the page. Waits for it, but not for long.
 export const voicesReady = () => new Promise(r => { if (!synth || voices().length) { r(); return; } synth.addEventListener?.("voiceschanged", r, { once: true }); setTimeout(r, 700); });
-export function say(text, done = () => {}, { rate = 1.12, pitch = 1.04 } = {}) {
-  if (!synth || !text) { done(); return; }
-  synth.cancel(); let over = false; const end = () => { if (!over) { over = true; clearTimeout(limit); done(); } };
-  const u = new SpeechSynthesisUtterance(spoken(text)), v = chosenVoice(); u.voice = v; if (v) u.lang = v.lang; u.rate = rate; u.pitch = pitch; u.onend = u.onerror = end;
-  const limit = setTimeout(end, 5000 + text.length * 95); synth.speak(u);   // in case the browser never reports the end
+let currentAudio = null, ttsTurn = 0;
+export const DEFAULT_NEURAL_VOICE = "en-US-GuyNeural";
+
+function rateToPct(rate) {
+  const pct = Math.round(((Number(rate) || 1.12) - 1) * 100);
+  const clamped = Math.max(-30, Math.min(40, pct));
+  return `${clamped >= 0 ? "+" : ""}${clamped}%`;
 }
-export const hush = () => synth?.cancel();
+
+function speakBrowser(clean, end, { rate = 1.12, pitch = 1.04 } = {}) {
+  if (!synth || !clean) { end(); return; }
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(clean), v = chosenVoice();
+  u.voice = v; if (v) u.lang = v.lang; u.rate = rate; u.pitch = pitch; u.onend = u.onerror = end;
+  synth.speak(u);
+}
+
+export function say(text, done = () => {}, { rate = 1.12, pitch = 1.04, voice = DEFAULT_NEURAL_VOICE } = {}) {
+  if (!text) { done(); return; }
+  hush();
+  const mine = ++ttsTurn;
+  const clean = spoken(text);
+  let over = false;
+  const end = () => { if (!over) { over = true; clearTimeout(limit); done(); } };
+  const limit = setTimeout(end, 6000 + clean.length * 95);
+
+  const url = `/api/tts?voice=${encodeURIComponent(voice)}&rate=${encodeURIComponent(rateToPct(rate))}&text=${encodeURIComponent(clean)}`;
+  const audio = new Audio(url);
+  audio.preload = "auto";
+  currentAudio = audio;
+  let fellBack = false;
+  const fallback = () => {
+    if (over || fellBack || mine !== ttsTurn) return;
+    fellBack = true;
+    if (currentAudio === audio) currentAudio = null;
+    speakBrowser(clean, end, { rate, pitch });
+  };
+  audio.onended = () => { if (currentAudio === audio) currentAudio = null; end(); };
+  audio.onerror = fallback;
+  audio.play().catch(fallback);
+}
+
+export const hush = () => {
+  ttsTurn++;
+  if (currentAudio) {
+    try { currentAudio.pause(); currentAudio.src = ""; } catch {}
+    currentAudio = null;
+  }
+  synth?.cancel();
+};
 
 export function createVoice({ button, canvas, status, heard = () => {}, run, once = false }) {
   let mode = "off", ear = null, quiet = 0, level = 0, live = 0; const g = canvas.getContext("2d");
