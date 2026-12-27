@@ -13,7 +13,13 @@ function sun(date = new Date()) { // where the sun is overhead, good to about a 
 function paint(world, size) { // land and water as one flat picture
   const c = document.createElement("canvas"); c.width = size; c.height = size / 2; const g = c.getContext("2d"), k = size / 360;
   g.fillStyle = "#12242f"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#223945"; g.beginPath();
-  world.land.forEach(rings => rings.forEach(r => { for (let i = 0; i < r.length; i += 2) g[i ? "lineTo" : "moveTo"]((r[i] + 180) * k, (90 - r[i + 1]) * k); g.closePath(); }));
+  world.land.forEach(rings => rings.forEach(r => {
+    let south = false, wide = false, shift = 0; for (let i = 0; i < r.length; i += 2) { if (r[i + 1] < -80) south = true; if (i && Math.abs(r[i] - r[i - 2]) > 180) wide = true; }
+    if (south || !wide) { for (let i = 0; i < r.length; i += 2) g[i ? "lineTo" : "moveTo"]((r[i] + 180) * k, (90 - r[i + 1]) * k); g.closePath(); return; }
+    // Land that crosses the edge of the map, such as eastern Russia, is drawn past the edge and again on the other side.
+    const x = []; for (let i = 0; i < r.length; i += 2) { if (i && r[i] - r[i - 2] > 180) shift -= 360; else if (i && r[i] - r[i - 2] < -180) shift += 360; x.push(r[i] + shift); }
+    for (const move of [-360, 0, 360]) { x.forEach((v, j) => g[j ? "lineTo" : "moveTo"]((v + move + 180) * k, (90 - r[j * 2 + 1]) * k)); g.closePath(); }
+  }));
   g.fill("evenodd"); return c;
 }
 function lines(sets, color, r) {

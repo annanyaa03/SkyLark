@@ -22,37 +22,30 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/barlow-600.woff2">
 </head>
 <body>
-<header class="border-b border-line bg-ground">
-  <div class="flex items-center justify-between gap-4 px-5 md:px-8">
-    <a href="index.html" class="flex h-16 items-center text-2xl font-bold uppercase tracking-[.04em]">SkyLark</a>
-    <nav aria-label="Main" class="flex gap-5 sm:gap-8"><a class="nav-link" href="globe.html" aria-current=page>Globe</a><a class="nav-link" href="airport.html">Airports</a><a class="nav-link" href="library.html">Library</a></nav>
-  </div>
+<header class="flex flex-wrap items-center gap-x-3 bg-ground px-5 md:px-8 lg:flex-nowrap lg:gap-x-8">
+  <a href="index.html" class="flex h-16 items-center text-2xl font-bold uppercase tracking-[.04em] lg:w-[250px] lg:shrink-0">SkyLark</a>
+  <form id="ask" class="flex min-w-0 flex-1 items-center gap-2 max-lg:order-3 max-lg:basis-full max-lg:pb-3 lg:max-w-[600px]"><label for="q" class="sr-only">Ask, or type a flight or airport</label><input id="q" autocomplete="off" maxlength="300" placeholder="Ask a question, or type a flight or city" class="min-h-11 min-w-0 flex-1 field px-4 text-base"><button id="send" class="btn px-5">Ask</button><button id="mic" type="button" class="btn-line gap-2 px-4 max-sm:px-3" title="Ask by voice (V)"><svg viewBox="0 0 20 20" class="size-5" aria-hidden="true"><path d="M10 2a2.6 2.6 0 0 0-2.6 2.6v5a2.6 2.6 0 0 0 5.200 0v-5A2.600 2.600 0 0 0 10 2zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="max-sm:sr-only">Speak</span></button></form>
+  <nav aria-label="Main" class="ml-auto flex gap-4 sm:gap-8"><a class="nav-link" href="globe.html" aria-current=page>Globe</a><a class="nav-link" href="airport.html">Airports</a><a class="nav-link" href="library.html">Library</a></nav>
 </header>
-<main class="grid grid-cols-[minmax(0,1fr)] bg-ground lg:h-[calc(100dvh-65px)] lg:min-h-[600px] lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
+<main class="grid grid-cols-[minmax(0,1fr)] bg-ground lg:h-[calc(100dvh-64px)] lg:min-h-[560px] lg:grid-cols-[306px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
 <h1 class="sr-only">Globe</h1>
-<form id="ask" class="flex flex-wrap items-center gap-x-3 gap-y-3 border-b border-line bg-panel px-5 py-3 lg:col-span-2 lg:px-6">
-  <label for="q" class="sr-only">Ask, or type a flight or airport</label><input id="q" autocomplete="off" maxlength="300" placeholder="Ask a question, or type a flight or city" class="min-h-11 min-w-0 flex-1 basis-[260px] field px-4 text-base lg:max-w-[620px]"><button id="send" class="btn px-6">Ask</button><button id="mic" type="button" class="btn-line"><svg viewBox="0 0 20 20" class="mr-2 size-5" aria-hidden="true"><path d="M10 2a2.6 2.6 0 0 0-2.6 2.6v5a2.6 2.6 0 0 0 5.200 0v-5A2.600 2.600 0 0 0 10 2zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Speak</span></button>
-  <div class="flex flex-wrap items-center gap-x-6 text-[15px] lg:ml-auto"><button type="button" id="here" class="link min-h-9 font-normal!">Use my location</button><label class="flex min-h-9 items-center gap-2"><input id="voice" type="checkbox" class="size-4 accent-chart">Read answers aloud</label></div>
-</form>
-<aside id="side" tabindex="0" aria-label="Answers and live lists" class="min-h-0 overflow-y-auto border-line bg-panel px-5 pb-6 max-lg:order-3 max-lg:border-t lg:border-r lg:px-6">
-  <canvas id="wave" class="mt-3 h-14 w-full" aria-hidden="true" hidden></canvas>
-  <p id="say" class="pt-4 text-[15px] leading-snug text-muted empty:hidden" role="status"></p>
+<aside id="side" tabindex="0" aria-label="Answers and live lists" class="quiet-scroll min-h-0 overflow-y-auto px-5 pt-2 pb-6 max-lg:order-2 md:px-8 lg:pr-4">
+  <canvas id="wave" class="mt-1 h-14 w-full" aria-hidden="true" hidden></canvas>
+  <p id="say" class="pt-2 text-[15px] leading-snug text-muted empty:hidden" role="status"></p>
   <div id="log"></div>
-  <div id="now" class="min-h-[430px]"></div>
-  <section><h2 class="label border-b border-line pt-5 pb-2 text-muted">Ask about</h2><button data-ask="Which planes are landing in Mumbai?" class="block w-full border-b border-line py-2.5 text-left text-base font-medium text-chart transition-[padding,color] duration-200 hover:pl-2">Which planes are landing in Mumbai?</button><button data-ask="Is anything unusual happening?" class="block w-full border-b border-line py-2.5 text-left text-base font-medium text-chart transition-[padding,color] duration-200 hover:pl-2">Is anything unusual happening?</button><button data-ask="How many IndiGo planes are flying?" class="block w-full border-b border-line py-2.5 text-left text-base font-medium text-chart transition-[padding,color] duration-200 hover:pl-2">How many IndiGo planes are flying?</button><button data-ask="Why do planes fly in circles?" class="block w-full border-b border-line py-2.5 text-left text-base font-medium text-chart transition-[padding,color] duration-200 hover:pl-2">Why do planes fly in circles?</button></section>
+  <div id="now" class="min-h-[330px]"></div>
+  <section class="pt-7"><h2 class="label pb-1.5 text-muted">Try asking</h2><button data-ask="Is anything unusual happening?" class="block w-full py-1.5 text-left text-base text-chart transition-colors duration-200 hover:text-deep">Is anything unusual happening?</button><button data-ask="Why do planes fly in circles?" class="block w-full py-1.5 text-left text-base text-chart transition-colors duration-200 hover:text-deep">Why do planes fly in circles?</button><button data-ask="Which planes are above me?" class="block w-full py-1.5 text-left text-base text-chart transition-colors duration-200 hover:text-deep">Which planes are above me?</button><div class="mt-5 text-[15px] text-muted"><button type="button" id="here" class="block min-h-8 transition-colors duration-200 hover:text-chart">Use my location</button><label class="flex min-h-8 items-center gap-2"><input id="voice" type="checkbox" class="size-4 accent-chart">Read answers aloud</label></div></section>
 </aside>
-<div class="flex min-h-0 min-w-0 flex-col">
-  <div class="relative h-[58vh] min-h-[400px] overflow-hidden lg:h-auto lg:min-h-0 lg:flex-1">
-    <div id="globe" class="loading absolute inset-0"></div>
-    <p id="credit" class="pointer-events-none absolute top-3 left-4 text-[13px] text-ink [text-shadow:0_0_6px_var(--color-ground)]" hidden>Satellite pictures: NASA</p>
-    <button id="reset" class="btn-line absolute top-4 left-1/2 -translate-x-1/2 bg-ground/85!" hidden>Show all planes</button>
-    <section id="plane" class="overflow-y-auto border-line bg-panel px-6 py-5 max-lg:absolute max-lg:inset-x-0 max-lg:bottom-0 max-lg:h-[62%] max-lg:border-t lg:absolute lg:inset-y-0 lg:right-0 lg:w-[330px] lg:border-l" aria-label="Selected plane" hidden></section>
+<div class="relative h-[62vh] min-h-[420px] overflow-hidden lg:h-auto lg:min-h-0">
+  <div id="globe" class="loading absolute inset-x-0 top-0 bottom-12 max-sm:bottom-24"></div>
+  <p id="credit" class="pointer-events-none absolute top-2 left-4 text-[13px] text-ink [text-shadow:0_0_6px_var(--color-ground)]" hidden>Satellite pictures: NASA</p>
+  <button id="reset" class="btn-line absolute top-4 left-6 bg-ground/85!" hidden>Show all planes</button>
+  <div id="zoom" class="absolute right-5 bottom-16 flex flex-col overflow-hidden rounded-[3px] bg-ground/85 max-sm:bottom-28"><button id="in" class="size-10 text-xl transition-colors duration-200 hover:bg-water" aria-label="Zoom in">+</button><button id="out" class="size-10 text-xl transition-colors duration-200 hover:bg-water" aria-label="Zoom out">−</button></div>
+  <div class="absolute inset-x-0 bottom-0 flex min-h-12 flex-wrap items-center gap-x-6 bg-ground px-5 text-[15px] max-sm:h-24 max-sm:content-center lg:pl-0 lg:pr-8">
+    <p id="status" class="whitespace-nowrap"></p>
+    <div id="tools" class="flex flex-wrap items-center gap-x-5 text-muted sm:ml-auto"><label class="flex min-h-8 items-center gap-2"><input id="sat" type="checkbox" autocomplete="off" class="size-4 accent-chart">Satellite</label><label class="flex min-h-8 items-center gap-2"><input id="night" type="checkbox" checked class="size-4 accent-chart">Night</label><label class="flex min-h-8 items-center gap-2"><input id="ports" type="checkbox" checked class="size-4 accent-chart">Airports</label><label class="flex min-h-8 items-center gap-3 whitespace-nowrap max-sm:hidden">Look ahead <input id="ahead" type="range" min="0" max="60" step="1" value="0" class="w-28"><output id="aheadN" for="ahead" class="w-14 text-ink">Now</output></label></div>
   </div>
-  <div class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line bg-panel px-5 py-1.5 text-[15px]">
-    <p id="status" class="min-h-9 content-center whitespace-nowrap lg:min-w-[250px]"></p>
-    <div id="tools" class="flex flex-wrap items-center gap-x-5"><label class="flex min-h-9 items-center gap-2"><input id="sat" type="checkbox" autocomplete="off" class="size-4 accent-chart">Satellite</label><label class="flex min-h-9 items-center gap-2"><input id="night" type="checkbox" checked class="size-4 accent-chart">Day and night</label><label class="flex min-h-9 items-center gap-2"><input id="ports" type="checkbox" checked class="size-4 accent-chart">Airports</label><label class="flex min-h-9 items-center gap-3 whitespace-nowrap">Look ahead <input id="ahead" type="range" min="0" max="60" step="1" value="0" class="w-28 xl:w-40"><output id="aheadN" for="ahead" class="w-14">Now</output></label></div>
-    <div id="zoom" class="ml-auto flex"><button id="out" class="size-9 border border-line text-lg hover:bg-water" aria-label="Zoom out">−</button><button id="in" class="-ml-px size-9 border border-line text-lg hover:bg-water" aria-label="Zoom in">+</button></div>
-  </div>
+  <section id="plane" class="quiet-scroll absolute overflow-y-auto bg-panel px-6 py-5 max-lg:inset-x-0 max-lg:bottom-0 max-lg:h-[62%] lg:top-0 lg:right-0 lg:bottom-12 lg:w-[320px]" aria-label="Selected plane" hidden></section>
 </div>
 </main>
 <script type="module" src="globe-page.js"></script>
