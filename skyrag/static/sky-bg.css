@@ -1,0 +1,32 @@
+html {
+  background-color: #060b10;
+}
+
+body {
+  background: transparent;
+}
+
+#sky-bg,
+#sky-bg [data-deep-sky],
+#sky-bg canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+body > header,
+body > main,
+body > footer {
+  position: relative;
+  z-index: 1;
+}
+
+body > header,
+body > main,
+body > main > section:first-child,
+body > main > div > .bg-ground {
+  background: transparent;
+}
