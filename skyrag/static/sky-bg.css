@@ -30,3 +30,7 @@ body > main > section:first-child,
 body > main > div > .bg-ground {
   background: transparent;
 }
+
+body > main > #stage {
+  background: rgba(17, 31, 40, 0.78);
+}

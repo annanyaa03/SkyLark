@@ -8,8 +8,10 @@
 <meta name="theme-color" content="#0c161d">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="sky-bg.css">
 </head>
 <body>
+<div id="sky-bg" aria-hidden="true"></div>
 <header class="flex flex-wrap items-center gap-x-3 bg-ground px-5 md:px-8 lg:flex-nowrap lg:gap-x-8">
   <a href="index.html" class="flex h-16 items-center text-2xl font-bold uppercase tracking-[.04em] lg:w-[250px] lg:shrink-0">SkyLark</a>
   <form id="ask" class="flex min-w-0 flex-1 items-center gap-2 max-lg:order-3 max-lg:basis-full max-lg:pb-3 lg:max-w-[600px]"><label for="q" class="sr-only">Your question</label><input id="q" autocomplete="off" maxlength="300" placeholder="Why do planes fly in circles?" class="min-h-11 min-w-0 flex-1 field px-4 text-base"><button class="btn px-5">Ask</button></form>
@@ -32,5 +34,6 @@
 </div>
 </main>
 <script type="module" src="library.js"></script>
+<script type="module" src="sky-bg.js"></script>
 </body>
 </html>
