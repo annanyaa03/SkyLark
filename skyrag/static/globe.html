@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#0c161d">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="sky-bg.css">
 <link rel="modulepreload" href="three.module.min.js">
 <link rel="modulepreload" href="three.core.min.js">
 <link rel="modulepreload" href="globe.js">
@@ -22,6 +23,7 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/barlow-600.woff2">
 </head>
 <body>
+<div id="sky-bg" aria-hidden="true"></div>
 <header class="flex flex-wrap items-center gap-x-3 bg-ground px-5 md:px-8 lg:flex-nowrap lg:gap-x-8">
   <a href="index.html" class="flex h-16 items-center text-2xl font-bold uppercase tracking-[.04em] lg:w-[250px] lg:shrink-0">SkyLark</a>
   <form id="ask" class="flex min-w-0 flex-1 items-center gap-2 max-lg:order-3 max-lg:basis-full max-lg:pb-3 lg:max-w-[600px]"><label for="q" class="sr-only">Ask, or type a flight or airport</label><input id="q" autocomplete="off" maxlength="300" placeholder="Ask a question, or type a flight or city" class="min-h-11 min-w-0 flex-1 field px-4 text-base"><button id="send" class="btn px-5">Ask</button><button id="mic" type="button" class="btn-line gap-2 px-4 max-sm:px-3" title="Ask by voice (V)"><svg viewBox="0 0 20 20" class="size-5" aria-hidden="true"><path d="M10 2a2.6 2.6 0 0 0-2.6 2.6v5a2.6 2.6 0 0 0 5.200 0v-5A2.600 2.600 0 0 0 10 2zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="max-sm:sr-only">Speak</span></button></form>
@@ -49,5 +51,6 @@
 </div>
 </main>
 <script type="module" src="globe-page.js"></script>
+<script type="module" src="sky-bg.js"></script>
 </body>
 </html>

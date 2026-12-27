@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#0c161d">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="sky-bg.css">
 <link rel="modulepreload" href="three.module.min.js">
 <link rel="modulepreload" href="three.core.min.js">
 <link rel="modulepreload" href="globe.js">
@@ -21,6 +22,7 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/barlow-600.woff2">
 </head>
 <body class="caps">
+<div id="sky-bg" aria-hidden="true"></div>
 <header class="border-b border-line bg-ground">
   <div class="flex items-center justify-between gap-4 px-5 md:px-8">
     <a href="index.html" class="flex h-16 items-center text-2xl font-bold uppercase tracking-[.04em]">SkyLark</a>
@@ -56,5 +58,6 @@
   </div>
 </footer>
 <script type="module" src="home.js"></script>
+<script type="module" src="sky-bg.js"></script>
 </body>
 </html>

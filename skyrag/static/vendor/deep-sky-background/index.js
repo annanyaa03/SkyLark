@@ -1,0 +1,1 @@
+export { r as DEFAULT_CLICK_IGNORE, t as createDeepSky, i as defaults, a as mergeOptions, o as meshColors, s as meshLayouts, c as modelDefaults, m as modelMaterials, h as modelShapes, l as normalizeOptions, f as presetNames, p as presets, u as qualities, d as renamedPresets } from "./deep-sky-fawdZ9ZP.js";
