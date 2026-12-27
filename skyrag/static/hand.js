@@ -5,13 +5,14 @@ export function pose(p) {   // what the 21 points of a hand mean, and how far ap
   if (shut >= 2) return finger ? { name: "zoom", gap } : { name: "closed", gap }; return gap < .28 ? { name: "zoom", gap } : { name: "open", gap };
 }
 const BONES = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]];
-export function createHand({ canvas, status, turn, zoom, stopped }) {
+export function createHand({ canvas, status, turn, zoom, stopped, watch = null }) {
   const g = canvas.getContext("2d"), video = document.createElement("video"); video.muted = true; video.playsInline = true;
   let worker = null, stream = null, on = false, busy = false, gap = 66, due = 0, last = null, mood = "", held = 0, smooth = null, seen = 0, frames = 0, since = 0, slow = 0;
   function stop(why = "") { const was = on || stream; on = false; worker?.terminate(); worker = null; stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; busy = false; last = smooth = null; if (was || why) stopped(why); }
   function read(p) {
     const { name: now, gap: apart } = pose(p), time = performance.now(); held = now === mood ? held + 1 : 0; if (now !== mood) { mood = now; last = null; }
     const c = { x: 1 - (p[0].x + p[5].x + p[17].x) / 3, y: (p[0].y + p[5].y + p[17].y) / 3 }; smooth = smooth ? { x: smooth.x + (c.x - smooth.x) * .5, y: smooth.y + (c.y - smooth.y) * .5 } : c;
+    watch?.(c.x);
     const speed = now !== "zoom" ? 0 : apart > .72 ? Math.min(1, (apart - .72) * 2.5 + .35) : apart < .42 ? -Math.min(1, (.42 - apart) * 3 + .35) : 0;   // in between, nothing moves
     status(now === "open" ? "Open hand: turning" : now === "closed" ? "Closed hand: stopped" : speed > 0 ? "Fingers apart: zooming in" : speed < 0 ? "Fingers together: zooming out" : "Move two fingers apart or together to zoom");
     if (speed && held > 1) zoom(Math.exp(-speed * .85 * Math.min(.3, (time - seen) / 1000))); seen = time;

@@ -4,10 +4,15 @@ const synth = window.speechSynthesis, still = matchMedia("(prefers-reduced-motio
 
 // Make an answer sound natural: flight codes one letter at a time, units as words
 const spoken = t => t.replace(/\s*\[\d+\]/g, "").replace(/\b([A-Z]{3})(\d{1,4})([A-Z]?)\b/g, (m, a, b, c) => [...a, ...b, ...c].join(" ")).replace(/km\/h/g, "kilometres an hour").replace(/\bkm\b/g, "kilometres").replace(/\bft\b/g, "feet").replace(/\bmin\b/g, "minutes");
-export function say(text, done = () => {}) {
+// The best voice this computer has. The visitor's own choice, made on the show's first screen, comes first.
+const LIKED = [/natural.*(india|en-in)/i, /neerja|prabhat/i, /google uk english female/i, /google us english/i, /natural/i, /google uk english male/i, /heera|zira|aria|jenny/i];
+export function voices() { const l = (synth?.getVoices() || []).filter(v => /^en/i.test(v.lang)), score = v => { const i = LIKED.findIndex(r => r.test(v.name + " " + v.lang)); return i < 0 ? 50 : i; }; return l.sort((a, b) => score(a) - score(b)); }
+export function chosenVoice() { let name = ""; try { name = localStorage.getItem("voice"); } catch {} const l = voices(); return l.find(v => v.name === name) || l[0] || null; }
+synth?.getVoices();   // Chrome loads its list only after the first request
+export function say(text, done = () => {}, { rate = 1.12, pitch = 1.04 } = {}) {
   if (!synth || !text) { done(); return; }
   synth.cancel(); let over = false; const end = () => { if (!over) { over = true; clearTimeout(limit); done(); } };
-  const u = new SpeechSynthesisUtterance(spoken(text)), v = synth.getVoices(); u.voice = v.find(x => x.lang === "en-IN") || v.find(x => x.lang.startsWith("en")) || null; u.rate = 1.03; u.onend = u.onerror = end;
+  const u = new SpeechSynthesisUtterance(spoken(text)), v = chosenVoice(); u.voice = v; if (v) u.lang = v.lang; u.rate = rate; u.pitch = pitch; u.onend = u.onerror = end;
   const limit = setTimeout(end, 5000 + text.length * 95); synth.speak(u);   // in case the browser never reports the end
 }
 export const hush = () => synth?.cancel();
