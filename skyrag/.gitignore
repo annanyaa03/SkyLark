@@ -1,0 +1,8 @@
+.env
+venv/
+chroma_db/
+last_traffic.json
+results*.json
+old_version/
+__pycache__/
+.pytest_cache/

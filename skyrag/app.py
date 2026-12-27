@@ -1,0 +1,115 @@
+"""Web server. Start it with: python app.py"""
+import json
+import logging
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+import agent
+import rag
+import sources
+from places import find_airport
+from traffic import Traffic
+
+log = logging.getLogger("uvicorn.error")
+traffic = Traffic()
+app = FastAPI(title="SkyLark")
+app.add_middleware(GZipMiddleware, minimum_size=2000)
+
+
+class AskBody(BaseModel):
+    question: str = Field(min_length=1, max_length=300)
+    lat: float | None = Field(None, ge=-90, le=90)
+    lon: float | None = Field(None, ge=-180, le=180)
+    selected: str | None = Field(None, max_length=12, pattern=r"^[A-Za-z0-9]+$")
+
+
+class LibraryBody(BaseModel):
+    question: str = Field(min_length=1, max_length=300)
+
+
+def ai_call(function, *values):
+    """Run something that needs Gemini, and give the page a clear message if it fails."""
+    try:
+        return function(*values)
+    except Exception as e:
+        log.warning("%s failed: %s", function.__name__, e)
+        raise HTTPException(503, "The AI did not answer. The reason is in the terminal.")
+
+
+@app.get("/api/flights")
+def flights():
+    traffic.refresh()
+    fields = ("id", "cs", "country", "lat", "lon", "alt", "speed", "track", "climb", "squawk", "t")
+    return {"mode": traffic.mode, "taken_at": traffic.taken_at, "fields": fields, "flights": [[f[k] for k in fields] for f in traffic.flights.values()]}
+
+
+@app.get("/api/flight/{key}")
+def flight(key: str):
+    f = traffic.get(key)
+    if not f:
+        raise HTTPException(404, "That plane is no longer on the map.")
+    return agent.details(traffic, f)
+
+
+@app.get("/api/weather/{code}")
+def weather(code: str):
+    airport = find_airport(code)
+    if not airport:
+        raise HTTPException(404, "No airport has that code.")
+    return {"weather": sources.weather(airport)}
+
+
+@app.post("/api/ask")
+def ask(body: AskBody):
+    here = (body.lat, body.lon) if body.lat is not None and body.lon is not None else None
+    return ai_call(agent.ask, traffic, body.question, here, body.selected)
+
+
+@app.get("/api/library")
+def library():
+    file = Path("results.json")
+    return {"documents": [{"name": d, "pages": len(rag.pages(d)), "fixed": d == "flight-guide.pdf"} for d in rag.documents()], "results": json.loads(file.read_text(encoding="utf-8")) if file.exists() else None}
+
+
+@app.post("/api/library/ask")
+def library_ask(body: LibraryBody):
+    return ai_call(rag.answer, body.question)
+
+
+@app.get("/api/library/{name}/{page}")
+def library_page(name: str, page: int):
+    if name not in rag.documents() or not 1 <= page <= len(rag.pages(name)):
+        raise HTTPException(404, "That page is not in the library.")
+    return {"text": rag.pages(name)[page - 1], "pages": len(rag.pages(name))}
+
+
+@app.post("/api/library/upload")
+def upload(file: UploadFile = File()):
+    data = file.file.read(15_000_001)
+    if len(data) > 15_000_000:
+        raise HTTPException(413, "The file is larger than 15 MB.")
+    try:
+        return {"name": rag.add(file.filename or "document", data)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        log.warning("Upload failed: %s", e)
+        raise HTTPException(503, "The document could not be added. The reason is in the terminal.")
+
+
+@app.post("/api/library/{name}/remove")
+def remove(name: str):
+    ai_call(rag.remove, name)
+    return library()
+
+
+app.mount("/documents", StaticFiles(directory="data/documents"))
+app.mount("/", StaticFiles(directory="static", html=True))   # must come after the API routes
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=8000)

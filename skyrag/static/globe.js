@@ -1,0 +1,180 @@
+// The globe. Planes are moved by the graphics card, so thousands of them stay smooth.
+import * as THREE from "./three.module.min.js";
+import { airports, clock as time, now as nowAt, CODES } from "./data.js";
+const R = 100, KM = R / 6371, D = Math.PI / 180, start = Date.now() / 1000;
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const vec = (lat, lon, r = R) => new THREE.Vector3(Math.cos(lat * D) * Math.sin(lon * D) * r, Math.sin(lat * D) * r, Math.cos(lat * D) * Math.cos(lon * D) * r);
+const INK = "#e9f1f3", BLUE = "#7fd3ec", COURSE = "#ff7cc4", PAPER = "#0c161d", SOFT = "#9db1ba";
+
+function sun(date = new Date()) { // where the sun is overhead, good to about a degree
+  const day = (date - Date.UTC(date.getUTCFullYear(), 0, 0)) / 864e5, b = 2 * Math.PI * (day - 81) / 365, eq = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);
+  return vec(23.44 * Math.sin(b), -((date.getUTCHours() + date.getUTCMinutes() / 60 + eq / 60 - 12) * 15), 1);
+}
+function paint(world, size) { // land and water as one flat picture
+  const c = document.createElement("canvas"); c.width = size; c.height = size / 2; const g = c.getContext("2d"), k = size / 360;
+  g.fillStyle = "#12242f"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#223945"; g.beginPath();
+  world.land.forEach(rings => rings.forEach(r => { for (let i = 0; i < r.length; i += 2) g[i ? "lineTo" : "moveTo"]((r[i] + 180) * k, (90 - r[i + 1]) * k); g.closePath(); }));
+  g.fill("evenodd"); return c;
+}
+function lines(sets, color, r) {
+  const p = []; sets.forEach(s => { for (let i = 0; i + 3 < s.length; i += 2) { if (Math.abs(s[i]) > 179.9 && Math.abs(s[i + 2]) > 179.9) continue; const a = vec(s[i + 1], s[i], r), b = vec(s[i + 3], s[i + 2], r); p.push(a.x, a.y, a.z, b.x, b.y, b.z); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color }));
+}
+
+export async function createGlobe(box, { onPick = () => {}, onAirport = () => {}, spin = false, center = () => [.5, .5], lat = 20, lon = 78, km = 12000 } = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.domElement.className = "absolute inset-0 size-full"; renderer.domElement.style.touchAction = "none";
+  const over = document.createElement("canvas"); over.className = "pointer-events-none absolute inset-0 size-full"; box.append(renderer.domElement, over);
+  const g = over.getContext("2d"), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, .5, 2000);
+  const world = await (await fetch("world.json")).json();
+
+  const texture = new THREE.CanvasTexture(paint(world, Math.min(8192, renderer.capabilities.maxTextureSize))); texture.anisotropy = 8; texture.generateMipmaps = true;
+  const surface = new THREE.ShaderMaterial({
+    uniforms: { map: { value: texture }, sun: { value: sun() }, night: { value: 1 }, eye: { value: new THREE.Vector3() } },
+    vertexShader: "varying vec2 u; varying vec3 n, w; void main(){ u = uv; w = (modelMatrix * vec4(position, 1.)).xyz; n = normalize(w); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: "uniform sampler2D map; uniform vec3 sun; uniform float night; uniform vec3 eye; varying vec2 u; varying vec3 n, w; void main(){ float d = smoothstep(-.12, .1, dot(normalize(n), sun)); vec3 c = texture2D(map, u).rgb; vec3 v = normalize(eye - w); float rim = pow(1. - max(0., dot(normalize(n), v)), 3.2); gl_FragColor = vec4(mix(c * mix(vec3(1.), vec3(.50, .54, .62), night), c, d) + vec3(.16, .36, .44) * rim * .55, 1.); }",
+  });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 160, 100), surface); ball.rotation.y = -Math.PI / 2; scene.add(ball);
+  const coast = lines(world.land.flat(), "#54727f", R * 1.0006), border = lines(world.borders, "#344f5c", R * 1.0006); scene.add(border, coast);
+
+  // City lights: every airport glows on the night side
+  const glow = new THREE.BufferGeometry(); glow.setAttribute("position", new THREE.Float32BufferAttribute(airports.flatMap(a => vec(a.lat, a.lon, R * 1.0008).toArray()), 3)); glow.setAttribute("big", new THREE.Float32BufferAttribute(airports.map(a => a.large), 1));
+  const lights = new THREE.Points(glow, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { sun: surface.uniforms.sun, night: surface.uniforms.night, scale: { value: 1 } },
+    vertexShader: "attribute float big; uniform vec3 sun; uniform float night, scale; varying float k; void main(){ k = night * (1. - smoothstep(-.12, .02, dot(normalize(position), sun))) * (big > .5 ? 1. : .6); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = scale * (big > .5 ? 22. : 12.); }",
+    fragmentShader: "varying float k; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(1., .80, .50, k * pow(max(0., 1. - d), 2.)); }" })); scene.add(lights);
+
+  // One small plane drawing, repeated for every flight
+  const outline = [[0, 11], [1.7, 6.5], [1.7, 2.6], [11, -4], [11, -6.2], [1.7, -3.2], [1.5, -8], [4.6, -10.4], [4.6, -11.8], [0, -10.6], [-4.6, -11.8], [-4.6, -10.4], [-1.5, -8], [-1.7, -3.2], [-11, -6.2], [-11, -4], [-1.7, 2.6], [-1.7, 6.5]];
+  const shape = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x / 11, y / 11))));
+  const material = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { ahead: { value: 0 }, blend: { value: 1 }, now: { value: 0 }, px: { value: 1 }, size: { value: 8 }, h: { value: 1 } },
+    vertexShader: `attribute vec4 a; attribute vec2 b; attribute vec3 from; uniform float now, px, size, ahead, blend; varying vec3 c;
+      void main(){
+        vec3 p = vec3(cos(a.x) * sin(a.y), sin(a.x), cos(a.x) * cos(a.y)), n = vec3(-sin(a.x) * sin(a.y), cos(a.x), -sin(a.x) * cos(a.y)), e = vec3(cos(a.y), 0., -sin(a.y));
+        vec3 t = n * cos(a.z) + e * sin(a.z); float d = a.w * (clamp(now - b.x, 0., 900.) + ahead);
+        vec3 q = p * cos(d) + t * sin(d); t = t * cos(d) - p * sin(d); q = normalize(mix(from, q, blend)); vec3 r = normalize(cross(t, q));
+        vec3 w = q * ${(R * 1.0025).toFixed(3)}; float s = size * px * distance(cameraPosition, w) * (b.y == 1. ? 1.35 : b.y >= 2. ? 1.7 : b.y < 0. ? .75 : 1.);
+        c = b.y == 1. || b.y == 2. ? vec3(1., .486, .769) : b.y == 3. ? vec3(1., .47, .40) : b.y < 0. ? vec3(.33, .45, .51) : vec3(.86, .94, .96);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w + (t * position.y + r * position.x) * s, 1.);
+      }`,
+    fragmentShader: "varying vec3 c; void main(){ gl_FragColor = vec4(c, 1.); }",
+  });
+  let planes = null, blend = 1, follow = false, flights = [], lit = null, chosen = null, route = null, path = [], hover = null, mark = null, opts = { night: true, airports: true };
+
+  function setFlights(list) {
+    const old = new Map(flights.map(f => [f.id, f])), from = new Float32Array(list.length * 3);
+    list.forEach((f, i) => { const n = nowAt(old.get(f.id) || f); from.set(vec(n.lat, n.lon, 1).toArray(), i * 3); }); blend = old.size && !still ? 0 : 1;
+    flights = list; if (planes) { scene.remove(planes); planes.geometry.dispose(); }
+    const geo = new THREE.InstancedBufferGeometry(); geo.index = shape.index; geo.setAttribute("position", shape.attributes.position); geo.instanceCount = list.length;
+    const a = new Float32Array(list.length * 4); list.forEach((f, i) => a.set([f.lat * D, f.lon * D, f.track * D, f.speed / 6371000], i * 4));
+    geo.setAttribute("a", new THREE.InstancedBufferAttribute(a, 4)); geo.setAttribute("b", new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2));
+    geo.setAttribute("from", new THREE.InstancedBufferAttribute(from, 3)); planes = new THREE.Mesh(geo, material); planes.frustumCulled = false; scene.add(planes); colour();
+  }
+  function colour() {
+    if (!planes) return; const b = planes.geometry.attributes.b;
+    flights.forEach((f, i) => b.array.set([f.t - start, f.id === chosen ? 2 : lit?.has(f.id) ? (CODES[f.squawk] ? 3 : 1) : lit || chosen ? -1 : CODES[f.squawk] ? 3 : 0], i * 2)); b.needsUpdate = true;
+  }
+
+  /* Camera */
+  const view = { lat, lon, km: still ? km : km * 1.35 }, goal = { lat, lon, km }; let hop = null, push = [0, 0], touched = false, W = 1, H = 1;
+  const aim = o => { goal.lat = Math.max(-85, Math.min(85, o.lat ?? goal.lat)); goal.km = Math.max(120, Math.min(16000, o.km ?? goal.km)); if (o.lon !== undefined) goal.lon = view.lon + ((o.lon - view.lon) % 360 + 540) % 360 - 180; };
+  const size = () => {
+    W = box.clientWidth || 1; H = box.clientHeight || 1; renderer.setSize(W, H, false); const d = Math.min(2, devicePixelRatio || 1); over.width = W * d; over.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+    camera.aspect = W / H; const [x, y] = center(W, H); camera.setViewOffset(W, H, (.5 - x) * W, (.5 - y) * H, W, H); camera.updateProjectionMatrix();
+  };
+  const ro = new ResizeObserver(size); ro.observe(box); size();
+
+  const p3 = new THREE.Vector3();
+  function screen(v) { if (v.dot(camera.position) < R * R * .999) return null; p3.copy(v).project(camera); return [(p3.x + 1) / 2 * W, (1 - p3.y) / 2 * H]; }
+  const spot = f => { const n = nowAt(f); return screen(vec(n.lat, n.lon, R * 1.0025)); };
+  function nearest(x, y, reach = 16) {
+    let best = null, d = reach; for (const f of flights) { const s = spot(f); if (!s) continue; const k = Math.hypot(s[0] - x, s[1] - y) - (lit?.has(f.id) ? 4 : 0); if (k < d) { d = k; best = f; } } if (best) return { flight: best };
+    if (opts.airports && view.km < 7000) for (const a of airports) { if (!a.large) continue; const s = screen(vec(a.lat, a.lon)); if (s && Math.hypot(s[0] - x, s[1] - y) < 12) return { airport: a }; } return null;
+  }
+
+  /* Mouse, touch and keyboard */
+  const fingers = new Map(); let moved = 0, gap = 0, pointer = null, pushed = 0;
+  const el = renderer.domElement; el.tabIndex = 0; el.setAttribute("role", "application"); el.setAttribute("aria-label", "Globe with planes. Arrow keys turn it, plus and minus zoom.");
+  el.addEventListener("pointerdown", e => { el.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; gap = 0; touched = true; hop = null; push = [0, 0]; follow = false; });
+  el.addEventListener("pointermove", e => {
+    const r = el.getBoundingClientRect(); pointer = [e.clientX - r.left, e.clientY - r.top]; const last = fingers.get(e.pointerId); if (!last) return;
+    const dx = e.clientX - last[0], dy = e.clientY - last[1]; fingers.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
+    if (fingers.size === 2) { const [a, b] = [...fingers.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) aim({ km: goal.km * gap / n }); gap = n; return; }
+    const k = Math.min(.35, view.km / 6371 / H * 34); const x = dx * k / Math.max(.25, Math.cos(view.lat * D)); aim({ lat: goal.lat + dy * k }); goal.lon -= x; push = [dy * k * .6 + push[0] * .4, -x * .6 + push[1] * .4]; pushed = performance.now();
+  });
+  const up = e => { fingers.delete(e.pointerId); gap = 0; if (performance.now() - pushed > 60 || still) push = [0, 0]; };
+  el.addEventListener("pointerup", e => { up(e); if (moved < 6) { const r = el.getBoundingClientRect(), hit = nearest(e.clientX - r.left, e.clientY - r.top, e.pointerType === "touch" ? 26 : 16); if (hit?.airport) onAirport(hit.airport); else onPick(hit?.flight || null); } });
+  el.addEventListener("pointercancel", up); el.addEventListener("pointerleave", () => { pointer = null; hover = null; });
+  el.addEventListener("wheel", e => { e.preventDefault(); touched = true; hop = null; aim({ km: goal.km * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .004) }); }, { passive: false });
+  el.addEventListener("keydown", e => {
+    const s = Math.min(12, view.km / 700), m = { ArrowUp: { lat: goal.lat + s }, ArrowDown: { lat: goal.lat - s }, "+": { km: goal.km / 1.3 }, "=": { km: goal.km / 1.3 }, "-": { km: goal.km * 1.3 } }[e.key];
+    hop = null; if (m) aim(m); else if (e.key === "ArrowLeft") goal.lon -= s; else if (e.key === "ArrowRight") goal.lon += s; else return; touched = true; e.preventDefault();
+  });
+
+  /* Labels, routes and rings, drawn on top */
+  function arc(a, b, color, dash, width = 2) {
+    const A = vec(a.lat, a.lon, 1), B = vec(b.lat, b.lon, 1), w = Math.acos(Math.max(-1, Math.min(1, A.dot(B)))); if (w < 1e-5) return;
+    g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash); g.beginPath(); let pen = false;
+    for (let i = 0; i <= 90; i++) { const t = i / 90, v = A.clone().multiplyScalar(Math.sin((1 - t) * w) / Math.sin(w)).add(B.clone().multiplyScalar(Math.sin(t * w) / Math.sin(w))), s = screen(v.multiplyScalar(R * 1.001)); if (s) { g[pen ? "lineTo" : "moveTo"](...s); pen = true; } else pen = false; }
+    g.stroke(); g.setLineDash([]);
+  }
+  function label(s, text, sub, color = INK, dy = 0) {
+    g.font = "700 14px Saira, sans-serif"; g.lineJoin = "round"; g.lineWidth = 5; g.strokeStyle = PAPER; const right = s[0] > W - 150; g.textAlign = right ? "right" : "left"; const x = s[0] + (right ? -16 : 16), y = s[1] + 4 + dy;
+    g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y); if (sub) { g.font = "13px Saira, sans-serif"; g.strokeText(sub, x, y + 17); g.fillStyle = "#9db1ba"; g.fillText(sub, x, y + 17); }
+  }
+  function town(a, big) {
+    const s = screen(vec(a.lat, a.lon)); if (!s) return null; g.fillStyle = PAPER; g.strokeStyle = big ? COURSE : "#9db1ba"; g.lineWidth = big ? 2.2 : 1.4; g.beginPath(); g.arc(s[0], s[1], big ? 5 : 3.2, 0, 7); g.fill(); g.stroke(); return s;
+  }
+  let used = [];
+  function draw() {
+    g.clearRect(0, 0, W, H); used = [];
+    if (opts.airports && view.km < 7000) {
+      let n = 0; for (const a of airports) {
+        if (!a.large || n > 90 || (chosen && route && (a.iata === route.from.iata || a.iata === route.to.iata))) continue; const s = screen(vec(a.lat, a.lon)); if (!s || s[0] < 0 || s[1] < 0 || s[0] > W || s[1] > H) continue;
+        const room = view.km < 900 ? 34 : 56; if (used.some(u => Math.hypot(u[0] - s[0], u[1] - s[1]) < room)) continue; used.push(s); n++; town(a, false);
+        if (view.km < 4500) { g.font = "13px Saira, sans-serif"; g.textAlign = "center"; g.lineWidth = 3.5; g.strokeStyle = PAPER; g.strokeText(a.iata, s[0], s[1] + 17); g.fillStyle = "#9db1ba"; g.fillText(a.iata, s[0], s[1] + 17); }
+      }
+    }
+    const f = chosen && flights.find(x => x.id === chosen);
+    if (f) {
+      const n = nowAt(f); if (route) { arc(route.from, n, COURSE, [], 2.4); arc(n, route.to, COURSE, [6, 5], 1.8); [route.from, route.to].forEach(a => { const s = town(a, true); if (s) label(s, a.iata, view.km < 9000 ? a.city : ""); }); }
+      if (path.length > 1 && (!route || view.km < 3400)) { g.strokeStyle = BLUE; g.lineWidth = 1.6; g.beginPath(); let pen = false; path.forEach(p => { const s = screen(vec(p.lat, p.lon, R * 1.001)); if (s) { g[pen ? "lineTo" : "moveTo"](...s); pen = true; } else pen = false; }); g.stroke(); }
+      const s = spot(f); if (s) { g.strokeStyle = COURSE; g.lineWidth = 1.6; g.beginPath(); g.arc(s[0], s[1], 20, 0, 7); g.stroke(); label([s[0] + 6, s[1]], f.cs, "", COURSE); }
+    }
+    if (mark) { const s = screen(vec(mark.lat, mark.lon)); if (s) { g.strokeStyle = COURSE; g.lineWidth = 2; g.beginPath(); g.arc(s[0], s[1], 11, 0, 7); g.moveTo(s[0] - 17, s[1]); g.lineTo(s[0] - 6, s[1]); g.moveTo(s[0] + 6, s[1]); g.lineTo(s[0] + 17, s[1]); g.stroke(); if (mark.label) label([s[0] + 4, s[1]], mark.label, ""); } }
+    if (lit && lit.size <= 25 && view.km < 5000) { const seen = []; for (const x of flights) { if (!lit.has(x.id) || x.id === chosen) continue; const s = spot(x); if (s && !seen.some(u => Math.abs(u[0] - s[0]) < 74 && Math.abs(u[1] - s[1]) < 17)) { seen.push(s); label(s, x.cs, ""); } } }
+    if (hover?.flight && hover.flight.id !== chosen) { const s = spot(hover.flight); if (s) label(s, hover.flight.cs, "Select for details"); }
+    if (hover?.airport) { const s = screen(vec(hover.airport.lat, hover.airport.lon)); if (s) { town(hover.airport, true); label(s, hover.airport.city || hover.airport.iata, hover.airport.name); } }
+  }
+
+  let last = 0, looked = 0, alive = true, ahead = 0;
+  function frame(t) {
+    if (!alive) return; const dt = Math.min(.1, (t - last) / 1000); last = t; if (spin && !touched && !still) goal.lon += dt * 2.2;
+    if (!fingers.size && (push[0] || push[1])) { aim({ lat: goal.lat + push[0] }); goal.lon += push[1]; const slow = Math.exp(-dt * 3.4); push = push.map(v => Math.abs(v * slow) < 1e-4 ? 0 : v * slow); }
+    if (follow && chosen) { const f = flights.find(x => x.id === chosen); if (f) { const n = nowAt(f); aim({ lat: n.lat, lon: n.lon }); } }
+    if (blend < 1) blend = Math.min(1, blend + dt / 2.5); material.uniforms.blend.value = blend * blend * (3 - 2 * blend); ahead += (time.ahead * 60 - ahead) * (still ? 1 : 1 - Math.exp(-dt * 9)); material.uniforms.ahead.value = ahead;
+    const k = still ? 1 : 1 - Math.exp(-dt * (fingers.size ? 22 : 4.2)); view.lat += (goal.lat - view.lat) * k; view.lon += (goal.lon - view.lon) * k; view.km *= Math.exp(Math.log(goal.km / view.km) * k);
+    if (hop) { // travel between far places in an arc: rise, cross, come down
+      hop.t = Math.min(1, hop.t + dt / hop.time); const e = hop.t * hop.t * (3 - 2 * hop.t); view.lat = hop.lat + (goal.lat - hop.lat) * e; view.lon = hop.lon + (goal.lon - hop.lon) * e;
+      view.km = Math.exp(Math.log(hop.km) + (Math.log(goal.km) - Math.log(hop.km)) * e) + hop.rise * Math.sin(Math.PI * e); if (hop.t >= 1) hop = null;
+    }
+    camera.position.copy(vec(view.lat, view.lon, R + view.km * KM)); camera.near = Math.max(.05, view.km * KM * .3); camera.far = R * 2 + view.km * KM + 50; camera.updateProjectionMatrix(); camera.lookAt(0, 0, 0);
+    material.uniforms.now.value = Date.now() / 1000 - start; material.uniforms.px.value = 2 * Math.tan(16 * D) / H; material.uniforms.size.value = Math.max(4.6, Math.min(13, 15 - Math.log(view.km / 300) * 2.7));
+    border.visible = view.km < 14000; if (pointer && !fingers.size && t - looked > 90) { looked = t; hover = nearest(...pointer); el.style.cursor = hover ? "pointer" : "grab"; }
+    surface.uniforms.eye.value.copy(camera.position); lights.material.uniforms.scale.value = Math.min(2, devicePixelRatio || 1) * Math.max(.5, Math.min(1.3, 3600 / view.km)); renderer.render(scene, camera); if (box.classList.contains("loading")) box.classList.remove("loading"); draw(); requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  const clock = setInterval(() => surface.uniforms.sun.value = sun(), 60000);
+
+  return {
+    setFlights, view, layout: size,
+    highlight(ids) { lit = ids?.length ? new Set(ids) : null; colour(); },
+    select(id, info) { chosen = id || null; route = info?.route && info.route_fits ? info.route : null; path = info?.path || []; colour(); },
+    fly(o) {
+      touched = true; push = [0, 0]; follow = false; aim(o); const a = Math.hypot(goal.lat - view.lat, (goal.lon - view.lon) * Math.cos(view.lat * D)); if (still) return;
+      hop = { t: 0, lat: view.lat, lon: view.lon, km: view.km, time: Math.min(2.6, .9 + a / 45), rise: Math.max(0, Math.min(9000, a * 95) - Math.max(view.km, goal.km)) };
+    }, follow(on) { follow = on; hop = null; }, zoom(k) { touched = true; hop = null; aim({ km: goal.km * k }); }, mark(m) { mark = m; },
+    options(o) { Object.assign(opts, o); surface.uniforms.night.value = opts.night ? 1 : 0; },
+    destroy() { alive = false; clearInterval(clock); ro.disconnect(); renderer.dispose(); },
+  };
+}

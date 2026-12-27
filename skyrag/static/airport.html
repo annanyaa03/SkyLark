@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airports | SkyLark</title>
+<meta name="claude:search" content="Airport view with a radar-style chart of nearby planes, lists of likely arrivals and departures with estimated times, and the current weather in plain words.">
+<meta name="description" content="Airport view with a radar-style chart of nearby planes, lists of likely arrivals and departures with estimated times, and the current weather in plain words.">
+<meta name="theme-color" content="#0c161d">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="border-b border-line bg-ground">
+  <div class="flex items-center justify-between gap-4 px-5 md:px-8">
+    <a href="index.html" class="flex h-16 items-center text-xl font-bold tracking-wide">SkyLark</a>
+    <nav aria-label="Main" class="flex gap-5 sm:gap-8"><a class="nav-link" href="globe.html">Globe</a><a class="nav-link" href="airport.html" aria-current=page>Airports</a><a class="nav-link" href="library.html">Library</a></nav>
+  </div>
+</header>
+<main>
+<section class="wrap pt-10 md:pt-14">
+  <form id="find" class="flex max-w-[560px] gap-3"><label for="q" class="sr-only">Airport or city</label><input id="q" list="names" autocomplete="off" placeholder="City or airport code" class="min-h-12 min-w-0 flex-1 field px-4 text-lg"><datalist id="names"></datalist><button class="btn min-h-12 px-6">Show</button></form>
+  <div id="quick" class="mt-3 flex flex-wrap gap-x-5"></div>
+  <h1 id="name" class="mt-8 max-w-[24ch] text-4xl leading-tight md:text-5xl"></h1>
+  <p id="weather" class="mt-3 max-w-[70ch] text-lg leading-relaxed" role="status"></p>
+</section>
+<section class="wrap grid gap-10 py-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-14">
+  <div><canvas id="radar" class="block aspect-square w-full border border-line bg-panel lg:max-h-[640px]" role="img" aria-label="Chart of planes within 150 kilometres. The same planes are in the lists."></canvas><p id="count" class="mt-3 text-[15px] text-muted"></p></div>
+  <div class="grid content-start gap-10"><div><h2 class="border-b-2 border-muted/60 pb-2 text-2xl">Likely landing</h2><ul id="in"></ul></div><div><h2 class="border-b-2 border-muted/60 pb-2 text-2xl">Likely just left</h2><ul id="outs"></ul></div></div>
+</section>
+<p id="status" class="wrap pb-12 text-sm text-muted"></p>
+</main>
+<footer class="border-t border-line bg-panel text-muted">
+  <div class="wrap grid gap-6 py-10 md:grid-cols-[1fr_auto] md:items-end">
+    <p class="max-w-[64ch] leading-relaxed">SkyLark is a student project. Planes can be late, missing or wrong on the map, so check with your airline before you travel. It is not for real flying. Planes: OpenSky Network. Routes: adsbdb. Weather: aviationweather.gov. Airports: OurAirports. Map: Natural Earth.</p>
+    <nav aria-label="Footer" class="flex gap-6"><a class="underline-offset-4 hover:text-chart hover:underline" href="globe.html">Globe</a><a class="underline-offset-4 hover:text-chart hover:underline" href="airport.html">Airports</a><a class="underline-offset-4 hover:text-chart hover:underline" href="library.html">Library</a></nav>
+  </div>
+</footer>
+<script type="module" src="airport.js"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SkyLark</title>
+<meta name="claude:search" content="Landing page with a live 3D globe of planes in the air, at night, with city lights. Visitors turn the globe, select a plane, or type a question that opens the full globe with an answer.">
+<meta name="description" content="Landing page with a live 3D globe of planes in the air, at night, with city lights. Visitors turn the globe, select a plane, or type a question that opens the full globe with an answer.">
+<meta name="theme-color" content="#0c161d">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="border-b border-line bg-ground">
+  <div class="flex items-center justify-between gap-4 px-5 md:px-8">
+    <a href="index.html" class="flex h-16 items-center text-xl font-bold tracking-wide">SkyLark</a>
+    <nav aria-label="Main" class="flex gap-5 sm:gap-8"><a class="nav-link" href="globe.html">Globe</a><a class="nav-link" href="airport.html">Airports</a><a class="nav-link" href="library.html">Library</a></nav>
+  </div>
+</header>
+<main>
+<section class="relative overflow-hidden bg-ground lg:h-[calc(100dvh-65px)] lg:min-h-[600px]">
+  <div id="globe" class="loading relative h-[400px] lg:absolute lg:inset-0 lg:h-auto"></div>
+  <div class="relative px-5 pt-2 pb-10 md:px-8 lg:pointer-events-none lg:flex lg:h-full lg:w-[46%] lg:max-w-[640px] lg:flex-col lg:justify-center lg:pt-0 lg:pl-16">
+    <h1 class="text-4xl leading-[1.08] tracking-tight md:text-5xl xl:text-6xl">Ask about any plane in the sky</h1>
+    <p class="mt-4 max-w-[36ch] text-lg leading-relaxed">SkyLark finds it on the globe, checks where it is going and explains what it is doing, with the source.</p>
+    <form id="ask" class="pointer-events-auto mt-7 flex max-w-[540px] gap-3"><label for="q" class="sr-only">Your question</label>
+      <input id="q" autocomplete="off" maxlength="300" placeholder="Which planes are landing in Mumbai?" class="min-h-14 min-w-0 flex-1 field px-4 text-lg"><button class="btn min-h-14 px-7">Ask</button></form>
+    <p id="pick" class="mt-4 min-h-12 max-w-[540px] leading-relaxed" role="status">Turn the globe and select a plane.</p>
+  </div>
+  <p id="status" class="px-5 pb-4 text-sm text-muted lg:absolute lg:right-8 lg:bottom-4 lg:p-0"></p>
+</section>
+<section class="wrap py-16 md:py-24">
+  <div class="grid gap-8 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-16">
+    <div><h2 class="text-2xl leading-snug md:text-3xl">“Why is this plane flying in circles?”</h2><p class="mt-3 leading-relaxed text-muted">What happens after you ask.</p></div>
+    <ol class="border-t-2 border-muted/60"><li class="grid gap-x-8 gap-y-1 border-b border-line py-5 md:grid-cols-[210px_minmax(0,1fr)]"><b>It checks the plane</b><span class="leading-relaxed">Position, height and path come from live data. Ordinary code measures how far the plane has turned.</span></li><li class="grid gap-x-8 gap-y-1 border-b border-line py-5 md:grid-cols-[210px_minmax(0,1fr)]"><b>It searches the library</b><span class="leading-relaxed">The question is compared with every passage in the aviation documents, and the closest four are read.</span></li><li class="grid gap-x-8 gap-y-1 border-b border-line py-5 md:grid-cols-[210px_minmax(0,1fr)]"><b>It answers</b><span class="leading-relaxed">“It has made about six full turns, so it is likely waiting to land. Controllers use holding patterns when more planes arrive than the runway can take.”</span></li><li class="grid gap-x-8 gap-y-1 border-b border-line py-5 md:grid-cols-[210px_minmax(0,1fr)]"><b>It shows the source</b><span class="leading-relaxed">The page opens with the sentence highlighted, so you can check it yourself.</span></li></ol>
+  </div>
+  <p class="mt-16 border-t-2 border-muted/60 pt-6 text-xl leading-relaxed md:text-2xl">Follow a flight on the <a class="link" href="globe.html">globe</a>, see who is landing at an <a class="link" href="airport.html">airport</a>, or add your own documents to the <a class="link" href="library.html">library</a>.</p>
+</section>
+</main>
+<footer class="border-t border-line bg-panel text-muted">
+  <div class="wrap grid gap-6 py-10 md:grid-cols-[1fr_auto] md:items-end">
+    <p class="max-w-[64ch] leading-relaxed">SkyLark is a student project. Planes can be late, missing or wrong on the map, so check with your airline before you travel. It is not for real flying. Planes: OpenSky Network. Routes: adsbdb. Weather: aviationweather.gov. Airports: OurAirports. Map: Natural Earth.</p>
+    <nav aria-label="Footer" class="flex gap-6"><a class="underline-offset-4 hover:text-chart hover:underline" href="globe.html">Globe</a><a class="underline-offset-4 hover:text-chart hover:underline" href="airport.html">Airports</a><a class="underline-offset-4 hover:text-chart hover:underline" href="library.html">Library</a></nav>
+  </div>
+</footer>
+<script type="module" src="home.js"></script>
+</body>
+</html>
